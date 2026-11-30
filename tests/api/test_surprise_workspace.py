@@ -124,6 +124,23 @@ def _community_manifest(app_id, dependencies=()):
     }
 
 
+def test_community_submissions_are_rate_limited_per_account(client, user, monkeypatch):
+    from eco.api import store
+
+    monkeypatch.setattr(store.submission_limiter, "max_failures", 2)
+    for app_id in ("sub-one", "sub-two"):
+        response = client.post("/api/submissions", json={
+            "manifest": _community_manifest(app_id)
+        })
+        assert response.status_code == 201
+
+    limited = client.post("/api/submissions", json={
+        "manifest": _community_manifest("sub-three")
+    })
+    assert limited.status_code == 429
+    assert "too many applications" in limited.json()["detail"].lower()
+
+
 def test_community_submission_rejects_unknown_dependencies(client, user):
     response = client.post("/api/submissions", json={
         "manifest": _community_manifest("orphan-app", ["missing-app"])
