@@ -52,6 +52,15 @@ def test_unsafe_request_without_client_header_is_blocked(client, user):
     assert r.status_code == 403
 
 
+def test_invalid_authorization_schemes_do_not_bypass_csrf_check(client, user):
+    for authorization in ("Basic dXNlcjpwYXNz", "Bearer ", "Token abc"):
+        response = client.post(
+            "/api/auth/logout",
+            headers={"Authorization": authorization, "X-Eco-Client": ""},
+        )
+        assert response.status_code == 403
+
+
 def test_password_change_revokes_other_sessions(client, user):
     current = user["token"]
     other = client.post("/api/auth/login", json={"identifier": "ada", "password": PASSWORD}).json()["token"]
