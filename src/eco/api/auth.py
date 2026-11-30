@@ -94,8 +94,10 @@ def login(body: s.LoginIn, request: Request, response: Response, db: Session = D
     if limiter.is_blocked(key):
         raise HTTPException(429, "Too many failed attempts. Try again in a few minutes.")
     user = db.scalar(select(User).where(or_(User.username == ident, User.email == ident)))
-    # Always run one hash verification so timing does not reveal whether the account exists.
+    # Always run a current-cost dummy verification as well. This keeps missing accounts
+    # and accounts with older, cheaper hashes closer in cost to current-hash accounts.
     valid = verify_password(body.password, user.password_hash if user else _dummy_hash())
+    verify_password(body.password, _dummy_hash())
     if not (user and valid and user.is_active):
         limiter.record_failure(key)
         login_ip_limiter.record_failure(ip_key)
