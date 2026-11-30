@@ -155,3 +155,26 @@ def test_browser_login_uses_httponly_cookie_without_returning_bearer_token(clien
     assert response.json()["token"] is None
     assert "eco_session" in response.cookies
     assert client.get("/api/me").json()["username"] == "ada"
+
+def test_repeated_recovery_request_preserves_active_link_and_sends_one_email(client, user, monkeypatch):
+    from eco.security.ratelimit import FailureLimiter
+
+    sent = []
+
+    class Capture:
+        def send_recovery(self, to, link):
+            sent.append((to, link))
+
+    monkeypatch.setattr("eco.api.auth.get_mailer", lambda settings: Capture())
+    monkeypatch.setattr("eco.api.auth.recovery_limiter", FailureLimiter(max_failures=5, window_seconds=900))
+
+    first = client.post("/api/auth/recovery/request", json={"identifier": "ada"})
+    second = client.post("/api/auth/recovery/request", json={"identifier": "ada"})
+
+    assert first.status_code == second.status_code == 202
+    assert len(sent) == 1
+    token = sent[0][1].split("token=")[1]
+    assert client.post("/api/auth/recovery/confirm", json={
+        "token": token, "new_password": "replacement password"
+    }).status_code == 204
+

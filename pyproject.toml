@@ -8,9 +8,9 @@ where = ["src"]
 [project]
 name = "orb-eco"
 version = "0.1.0"
-description = "Orb Eco: a unified, modular, open-source application ecosystem."
+description = "Orb Eco: a proprietary, modular application platform."
 requires-python = ">=3.11"
-license = { text = "AGPL-3.0-or-later" }
+license = { text = "Proprietary - All rights reserved." }
 dependencies = [
   "fastapi>=0.110",
   "uvicorn[standard]>=0.29",

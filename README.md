@@ -1,12 +1,17 @@
 # Orb Eco
 
-A unified, modular, open-source application ecosystem: one identity (Eco ID), one store,
+A unified, modular, proprietary application platform: one identity (Eco ID), one store,
 one workspace, and a recommendation flow (Surprise Me).
+
+**Product status:** Orb Eco is proprietary software developed by Orb Corporation. The GitHub
+repository is currently public, so its source is publicly viewable; this notice does not change
+repository visibility. Restrict the repository to private before committing material that must
+remain confidential.
 
 **Stack:** Python FastAPI, SQLAlchemy 2 + Alembic, PostgreSQL in production, SQLite for local
 development and tests. Modular monolith. API-first: the web client in `web/` is a plain
-ES-module app (no build step) using HttpOnly cookie sessions; desktop and mobile clients use
-the same documented `/api` endpoints with `Authorization: Bearer <token>` from `/api/auth/login`.
+ES-module app (no build step) using HttpOnly cookie sessions; desktop and mobile clients use the
+same documented `/api` endpoints with `Authorization: Bearer <token>` from `/api/auth/login`.
 
 ## Status: read this first
 
@@ -79,7 +84,6 @@ web/                   responsive web client
 OAuth2/OIDC (the token model leaves room for it), Eco Hosting/Sync/Connect, Orb Hosted services,
 real BYOI deployment (targets are stored as configuration only), email verification, and any
 integration adapter for an Orb app.
-
 
 ## Deploy on Render
 
