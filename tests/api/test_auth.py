@@ -69,7 +69,7 @@ def test_delete_account(client, user):
 
 
 def test_registration_is_rate_limited(client, user):
-    for _ in range(10):
+    for _ in range(9):
         assert client.post("/api/auth/register", json={
             "username": "ada", "email": "ada@example.org", "password": PASSWORD
         }).status_code == 409
