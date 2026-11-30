@@ -197,6 +197,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); box-shadow
 input[type="checkbox"], input[type="radio"] { width: auto; min-height: auto; accent-color: var(--ink); }
 textarea { min-height: 10rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86rem; }
 .filters { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: .75rem; margin: 1.25rem 0; }
+.manifest-preview { overflow: auto; max-height: 24rem; margin: .8rem 0 0; padding: 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--ink); font-size: .8rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+details > summary { cursor: pointer; font-weight: 650; }
 .form { display: grid; gap: 1rem; max-width: 31rem; }
 .error { color: var(--ink); font-weight: 650; }
 .notice { border: 1px solid var(--line-strong); border-left: 3px solid var(--ink); background: var(--surface-soft); padding: .85rem 1rem; border-radius: 8px; }
