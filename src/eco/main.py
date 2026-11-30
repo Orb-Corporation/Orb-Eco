@@ -21,25 +21,30 @@ from eco.services.catalog_files import load_manifests
 log = logging.getLogger("eco")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 MAX_SUBMISSION_BODY_BYTES = 64 * 1024
+MAX_API_BODY_BYTES = 1024 * 1024
 
 
-class SubmissionBodyLimitMiddleware:
-    """Reject oversized submission bodies before JSON parsing, including chunked requests."""
+class ApiBodyLimitMiddleware:
+    """Reject oversized API bodies before JSON parsing, including chunked requests."""
 
-    def __init__(self, app, max_bytes: int = MAX_SUBMISSION_BODY_BYTES):
+    def __init__(self, app, max_bytes: int = MAX_API_BODY_BYTES,
+                 submission_max_bytes: int = MAX_SUBMISSION_BODY_BYTES):
         self.app = app
         self.max_bytes = max_bytes
+        self.submission_max_bytes = submission_max_bytes
 
     async def __call__(self, scope, receive, send):
-        if scope.get("type") != "http" or scope.get("path") != "/api/submissions":
+        if scope.get("type") != "http" or not scope.get("path", "").startswith("/api/"):
             await self.app(scope, receive, send)
             return
 
+        path = scope.get("path", "")
+        max_bytes = self.submission_max_bytes if path == "/api/submissions" else self.max_bytes
         headers = dict(scope.get("headers", []))
         raw_length = headers.get(b"content-length")
         if raw_length:
             try:
-                if int(raw_length) > self.max_bytes:
+                if int(raw_length) > max_bytes:
                     await self._reject(send)
                     return
             except ValueError:
@@ -53,7 +58,7 @@ class SubmissionBodyLimitMiddleware:
             message = await receive()
             if message.get("type") == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_bytes:
+                if received > max_bytes:
                     raise ValueError("submission request body exceeds the configured size limit")
             return message
 
@@ -126,17 +131,19 @@ def create_app() -> FastAPI:
                     "use `Authorization: Bearer <token>` from /api/auth/login.",
         docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 
-    app.add_middleware(SubmissionBodyLimitMiddleware)
+    app.add_middleware(ApiBodyLimitMiddleware)
 
     @app.middleware("http")
     async def security(request: Request, call_next):
         # CSRF defence: browsers cannot add custom headers cross-site without a CORS
         # preflight (which this server never approves), so requiring one blocks forged requests.
+        authorization = request.headers.get("authorization", "")
+        has_bearer = authorization.lower().startswith("bearer ") and bool(authorization[7:].strip())
         if (request.method in UNSAFE and request.url.path.startswith("/api")
-                and not request.headers.get("authorization")
-                and not request.headers.get("x-eco-client")):
-            return JSONResponse({"detail": "Missing X-Eco-Client header."}, status_code=403)
-        response = await call_next(request)
+                and not has_bearer and not request.headers.get("x-eco-client")):
+            response = JSONResponse({"detail": "Missing X-Eco-Client header."}, status_code=403)
+        else:
+            response = await call_next(request)
         if not request.url.path.startswith("/api/docs"):   # Swagger UI loads scripts from a CDN
             response.headers["Content-Security-Policy"] = CSP
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
