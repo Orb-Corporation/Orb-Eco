@@ -1,5 +1,5 @@
-"""Outgoing mail for password recovery. Eco is not an email provider: this
-only delivers one-off recovery messages through an SMTP server you configure."""
+"""Transactional account mail. Eco is not an email provider: it sends
+verification and recovery messages through an SMTP server you configure."""
 from __future__ import annotations
 
 import logging
