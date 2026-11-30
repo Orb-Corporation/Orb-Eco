@@ -46,6 +46,7 @@ def _integrated_app(client):
 
 def test_integrated_app_needs_a_registered_adapter(client, user):
     _integrated_app(client)
+    assert client.get("/api/store/apps/demo-app").json()["can_install"] is False
     assert client.post("/api/apps/demo-app/install").status_code == 409
 
     class Adapter:
@@ -57,6 +58,7 @@ def test_integrated_app_needs_a_registered_adapter(client, user):
         def health(self): return True, "ok"
     adapter = Adapter()
     registry.register(adapter)
+    assert client.get("/api/store/apps/demo-app").json()["can_install"] is True
     r = client.post("/api/apps/demo-app/install")
     assert r.status_code == 201 and r.json()["state"] == "enabled" and r.json()["installed_version"] == "1.0"
     assert adapter.installed
