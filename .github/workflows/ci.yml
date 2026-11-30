@@ -13,6 +13,20 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: eco
+          POSTGRES_PASSWORD: eco_ci_password
+          POSTGRES_DB: eco_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U eco -d eco_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -33,3 +47,22 @@ jobs:
           done < <(find web/js -type f -name '*.js' -print0)
       - name: Run unit, API and migration tests
         run: pytest -q
+      - name: Apply migrations against PostgreSQL
+        env:
+          ECO_ENVIRONMENT: test
+          ECO_DATABASE_URL: postgresql+psycopg://eco:eco_ci_password@localhost:5432/eco_ci
+        run: alembic upgrade head
+      - name: Verify application startup and database readiness on PostgreSQL
+        env:
+          ECO_ENVIRONMENT: test
+          ECO_DATABASE_URL: postgresql+psycopg://eco:eco_ci_password@localhost:5432/eco_ci
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from eco.main import create_app
+
+          with TestClient(create_app()) as client:
+              response = client.get("/api/health/ready")
+              assert response.status_code == 200, response.text
+              assert response.json()["database"] == "ok"
+          PY
