@@ -132,7 +132,7 @@ def submit(body: s.SubmissionIn, user: User = Depends(current_user), db: Session
     user_key = str(user.id)
     if submission_limiter.is_blocked(user_key):
         raise HTTPException(429, "You have submitted too many applications recently. Try again later.")
-    submission_limiter.record_failure(user_key)
+    submission_limiter.record_attempt(user_key)
     db.execute(select(User.id).where(User.id == user.id).with_for_update())
     pending_count = db.scalar(select(func.count()).select_from(Submission).where(
         Submission.user_id == user.id, Submission.status == "pending")) or 0
