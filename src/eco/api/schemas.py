@@ -123,6 +123,7 @@ class AppOut(BaseModel):
     website_url: str | None
     launch_url: str | None
     verified: bool
+    published: bool
     can_install: bool = Field(description="False for listed-only or incompatible apps.")
     rating_average: float | None = None
     rating_count: int = 0
