@@ -33,6 +33,8 @@ def test_infra_targets_need_https_and_are_private(client, user, make_user):
     assert client.post("/api/infra/targets", json={"name": "x", "endpoint": "http://insecure"}).status_code == 422
     assert client.post("/api/infra/targets", json={"name": "x", "endpoint": "https://[::1"}).status_code == 422
     assert client.post("/api/infra/targets", json={"name": "x", "endpoint": "https://example.org:99999"}).status_code == 422
+    assert client.post("/api/infra/targets", json={"name": "x", "endpoint": "https://example.org/?token=secret"}).status_code == 422
+    assert client.post("/api/infra/targets", json={"name": "x", "endpoint": "https://example.org/#admin"}).status_code == 422
     t = client.post("/api/infra/targets", json={"name": "home", "endpoint": "https://eco.example.org"}).json()
     client.post("/api/auth/logout")
     make_user("grace")
