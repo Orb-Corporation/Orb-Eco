@@ -17,7 +17,7 @@ services:
     environment:
       ECO_ENVIRONMENT: production
       ECO_DATABASE_URL: postgresql+psycopg://eco:${POSTGRES_PASSWORD}@db:5432/eco
-      ECO_SECURE_COOKIES: ${ECO_SECURE_COOKIES:-true}
+      ECO_SECURE_COOKIES: "true"
       ECO_BASE_URL: ${ECO_BASE_URL:?Set ECO_BASE_URL in .env}
       ECO_SMTP_HOST: ${ECO_SMTP_HOST:-}
       ECO_SMTP_PORT: ${ECO_SMTP_PORT:-587}
