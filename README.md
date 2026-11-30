@@ -67,7 +67,7 @@ web/                   responsive web client
 - HttpOnly, SameSite=Strict session cookie; state-changing requests need `X-Eco-Client` (or a Bearer token).
 - Login, registration, recovery and recovery-confirm attempts are rate limited in memory per process. Add a shared proxy/Redis limiter for multi-worker or horizontally scaled deployments.
 - Recovery always answers 202, tokens expire in 30 minutes, and links use the URL fragment.
-- An Eco ID grants nothing by itself: permissions are explicit per-app scopes the user sets, limited to what the app declares.
+- Eco stores explicit per-app scope choices and validates them against each manifest. Runtime enforcement, delegated tokens and cross-app authorization are not implemented yet; do not use stored grants as a security boundary.
 - Community submissions are validated, forced to `verified=false`, and published only after an admin reviews the full manifest in the Review screen.
 - CSP restricts scripts and styles to the same origin (the Swagger page at `/api/docs` is exempt because it loads from a CDN).
 
