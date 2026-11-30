@@ -26,11 +26,36 @@ def load_manifests(directory: Path) -> list[AppManifest]:
             continue
         seen.add(manifest.id)
         manifests.append(manifest)
-    known = {m.id for m in manifests}
+    by_id = {m.id: m for m in manifests}
     for m in manifests:
         for dep in m.dependencies:
-            if dep not in known:
+            if dep not in by_id:
                 errors.append(f"{m.id}: dependency '{dep}' is not in the catalog")
+
+    # Reject cycles so recommendations and installation order remain deterministic.
+    visited: set[str] = set()
+    visiting: list[str] = []
+    reported_cycles: set[tuple[str, ...]] = set()
+
+    def visit(app_id: str) -> None:
+        if app_id in visited:
+            return
+        if app_id in visiting:
+            cycle = visiting[visiting.index(app_id):] + [app_id]
+            signature = tuple(cycle)
+            if signature not in reported_cycles:
+                reported_cycles.add(signature)
+                errors.append("dependency cycle: " + " -> ".join(cycle))
+            return
+        visiting.append(app_id)
+        for dep_id in by_id[app_id].dependencies:
+            if dep_id in by_id:
+                visit(dep_id)
+        visiting.pop()
+        visited.add(app_id)
+
+    for app_id in sorted(by_id):
+        visit(app_id)
     if errors:
         raise CatalogError("; ".join(errors))
     return manifests
