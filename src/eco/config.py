@@ -49,8 +49,8 @@ class Settings(BaseSettings):
     def validate_smtp_credentials(self):
         if bool(self.smtp_user) != bool(self.smtp_password):
             raise ValueError("ECO_SMTP_USER and ECO_SMTP_PASSWORD must be configured together.")
-        if self.smtp_use_ssl and self.smtp_port == 587:
-            raise ValueError("ECO_SMTP_USE_SSL is intended for implicit-TLS SMTP ports such as 465, not 587.")
+        if self.smtp_user and not self.smtp_host:
+            raise ValueError("ECO_SMTP_HOST is required when SMTP credentials are configured.")
         return self
 
     @field_validator("environment")
