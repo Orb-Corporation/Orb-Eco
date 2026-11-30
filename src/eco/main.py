@@ -42,13 +42,15 @@ class ApiBodyLimitMiddleware:
         max_bytes = self.submission_max_bytes if path == "/api/submissions" else self.max_bytes
         headers = dict(scope.get("headers", []))
         raw_length = headers.get(b"content-length")
+        limit_message = ("Application manifests must be 64 KiB or smaller."
+                         if path == "/api/submissions" else "API request bodies must be 1 MiB or smaller.")
         if raw_length:
             try:
                 if int(raw_length) > max_bytes:
-                    await self._reject(send)
+                    await self._reject(send, limit_message)
                     return
             except ValueError:
-                await self._reject(send)
+                await self._reject(send, limit_message)
                 return
 
         received = 0
@@ -75,10 +77,11 @@ class ApiBodyLimitMiddleware:
         except ValueError as exc:
             if str(exc) != "submission request body exceeds the configured size limit" or response_started:
                 raise
-            await self._reject(send)
+            await self._reject(send, limit_message)
 
-    async def _reject(self, send):
-        body = b'{"detail":"Application manifests must be 64 KiB or smaller."}'
+    async def _reject(self, send, message: str):
+        import json
+        body = json.dumps({"detail": message}, separators=(",", ":")).encode("utf-8")
         await send({
             "type": "http.response.start",
             "status": 413,
