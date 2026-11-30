@@ -4,7 +4,8 @@ from eco.integrations import registry
 def test_store_lists_only_real_catalog(client):
     page = client.get("/api/store/apps").json()
     assert {a["id"] for a in page["items"]} == {"libreoffice", "orboffice", "aegis", "spes", "flow"}
-    assert client.get("/api/store/apps", params={"q": "libre"}).json()["total"] == 1
+    assert client.get("/api/store/apps", params={"q": "Document Foundation"}).json()["total"] == 1
+    assert client.get("/api/store/apps", params={"q": "libre"}).json()["total"] == 2
     assert client.get("/api/store/apps", params={"availability": "listed_only"}).json()["total"] == 4
     assert client.get("/api/store/apps", params={"q": "%"}).json()["total"] == 0   # wildcard is escaped
     assert client.get("/api/store/apps/nope").status_code == 404
