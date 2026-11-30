@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from eco.services.catalog_files import CatalogError, load_manifests
+from eco.core.manifest import AppManifest
+from eco.services.catalog_files import CatalogError, load_manifests, validate_manifest_graph
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,6 +35,18 @@ class CatalogFileTests(unittest.TestCase):
             with self.assertRaises(CatalogError) as ctx:
                 load_manifests(Path(d))
             self.assertIn("dependency cycle", str(ctx.exception))
+
+    def test_iterative_graph_validation_handles_a_deep_chain(self):
+        manifests = []
+        total = 1200
+        for index in range(total):
+            dependencies = [f"app-{index + 1:04}"] if index < total - 1 else []
+            manifests.append(AppManifest.from_dict(dict(
+                id=f"app-{index:04}", name=f"App {index}", version="1",
+                source="orb_official", availability="listed_only",
+                summary="s", publisher="Orb", dependencies=dependencies,
+            )))
+        validate_manifest_graph(manifests)
 
     def test_unknown_dependency_rejected(self):
         with tempfile.TemporaryDirectory() as d:
