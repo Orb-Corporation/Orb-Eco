@@ -76,11 +76,15 @@ export async function verifyEmail({ query }) {
     h("p", { class: "error" }, "This verification link is incomplete."));
   try {
     const result = await post("/auth/email-verification/confirm", { token });
-    try { state.user = await get("/me"); } catch { /* The link may be opened on another device. */ }
+    const matchesSignedInAccount = state.user
+      && (state.user.email === result.email || state.user.pending_email === result.email);
+    if (matchesSignedInAccount) {
+      try { state.user = await get("/me"); } catch { /* Session may have expired. */ }
+    }
     return h("div", { class: "card stack" },
       h("h1", null, "Email verified"),
       h("p", null, result.detail),
-      state.user
+      matchesSignedInAccount
         ? h("a", { class: "btn primary", href: "#/settings" }, "Return to settings")
         : h("a", { class: "btn primary", href: "#/login" }, "Sign in"));
   } catch (error) {
