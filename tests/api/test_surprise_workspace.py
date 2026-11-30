@@ -1,6 +1,6 @@
 def test_recommend_uses_real_metadata(client):
     r = client.post("/api/surprise/recommend", json={"audience": "education", "needs": ["documents"]}).json()
-    assert [i["app"]["id"] for i in r["items"]] == ["libreoffice"]
+    assert [i["app"]["id"] for i in r["items"]] == ["libreoffice", "orboffice"]
     assert client.post("/api/surprise/recommend", json={"audience": "manufacturing"}).json()["items"] == []
 
 
@@ -28,7 +28,7 @@ def test_apply_requires_approval_and_sign_in(client, user):
     assert client.post("/api/surprise/apply", json={"approved": False, "app_ids": ["libreoffice"]}).status_code == 422
     r = client.post("/api/surprise/apply", json={"approved": True, "app_ids": ["libreoffice", "orboffice", "ghost"]})
     by_id = {x["app_id"]: x["status"] for x in r.json()}
-    assert by_id == {"libreoffice": "added", "orboffice": "skipped", "ghost": "skipped"}
+    assert by_id == {"libreoffice": "added", "orboffice": "added", "ghost": "skipped"}
     assert client.get("/api/apps").json()[0]["granted_scopes"] == []     # no permissions granted
 
 
