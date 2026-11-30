@@ -1,8 +1,8 @@
 """Password hashing with scrypt (standard library, memory-hard).
 
-Stored format: scrypt$<n>$<r>$<p>$<salt_hex>$<hash_hex>
-Parameters are stored with each hash so they can be raised later; use
-needs_rehash() after a successful login to upgrade old hashes.
+Stored format: scrypt$<n>$<r>$<p>$<salt_hex>$<hash_hex>.
+The verifier validates encoded parameters before invoking scrypt so a corrupt
+or tampered database record cannot request unbounded CPU or memory.
 """
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import hmac
 import secrets
 
 N, R, P = 2**15, 8, 1
+MIN_N, MAX_N = 2**10, 2**15
+MAX_R, MAX_P = 8, 4
 SALT_BYTES, KEY_BYTES = 16, 32
 MIN_LENGTH, MAX_LENGTH = 10, 256
 
@@ -31,6 +33,23 @@ def _derive(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
                           dklen=KEY_BYTES, maxmem=128 * n * r * 2 + 2**20)
 
 
+def _parse_hash(stored: str) -> tuple[int, int, int, bytes, bytes] | None:
+    try:
+        scheme, raw_n, raw_r, raw_p, salt_hex, hash_hex = stored.split("$")
+        if scheme != "scrypt":
+            return None
+        n, r, p = int(raw_n), int(raw_r), int(raw_p)
+        salt, expected = bytes.fromhex(salt_hex), bytes.fromhex(hash_hex)
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return None
+
+    if (n < MIN_N or n > MAX_N or n & (n - 1) != 0
+            or r < 1 or r > MAX_R or p < 1 or p > MAX_P
+            or len(salt) != SALT_BYTES or len(expected) != KEY_BYTES):
+        return None
+    return n, r, p, salt, expected
+
+
 def hash_password(password: str) -> str:
     validate_password(password)
     salt = secrets.token_bytes(SALT_BYTES)
@@ -39,20 +58,22 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored: str) -> bool:
+    if not isinstance(password, str) or len(password) > MAX_LENGTH:
+        return False
+    parsed = _parse_hash(stored)
+    if parsed is None:
+        return False
+    n, r, p, salt, expected = parsed
     try:
-        scheme, n, r, p, salt_hex, hash_hex = stored.split("$")
-        if scheme != "scrypt":
-            return False
-        expected = bytes.fromhex(hash_hex)
-        actual = _derive(password, bytes.fromhex(salt_hex), int(n), int(r), int(p))
-    except (ValueError, TypeError):
+        actual = _derive(password, salt, n, r, p)
+    except (ValueError, TypeError, OverflowError, OSError):
         return False
     return hmac.compare_digest(actual, expected)
 
 
 def needs_rehash(stored: str) -> bool:
-    try:
-        _, n, r, p, *_ = stored.split("$")
-        return (int(n), int(r), int(p)) != (N, R, P)
-    except ValueError:
+    parsed = _parse_hash(stored)
+    if parsed is None:
         return True
+    n, r, p, _, _ = parsed
+    return (n, r, p) != (N, R, P)
