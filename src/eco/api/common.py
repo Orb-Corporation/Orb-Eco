@@ -8,11 +8,16 @@ from sqlalchemy.orm import Session
 from eco.api import schemas as s
 from eco.core.manifest import Availability
 from eco.models import AppRow, Review, UserApp
+from eco.integrations import registry
 from eco.recommend.engine import ECO_API_VERSION
 
 
 def can_install(a: AppRow) -> bool:
-    return a.availability != Availability.LISTED_ONLY.value and a.min_eco_api <= ECO_API_VERSION
+    if a.availability == Availability.LISTED_ONLY.value or a.min_eco_api > ECO_API_VERSION:
+        return False
+    if a.availability == Availability.INTEGRATED.value and registry.get(a.id) is None:
+        return False
+    return True
 
 
 def to_app_out(a: AppRow, ratings: dict[str, tuple[float, int]] | None = None,
