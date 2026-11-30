@@ -81,7 +81,7 @@ export async function storeDetail({ params, navigate, render }) {
   const notes = {
     external: "Eco does not install or detect this app. Adding it keeps a shortcut that opens its website; install the software from the vendor.",
     listed_only: "This app is listed for discovery only. It cannot be installed or launched from Eco yet.",
-    integrated: "This app talks to Eco Core directly through the integration interface.",
+    integrated: app.can_install ? "An integration adapter is registered for this app." : "This app is marked for integration, but it is not installable until a compatible adapter is registered.",
   };
   const parts = [
     h("p", { class: "muted" }, h("a", { href: "#/store" }, "Store"), " / ", app.name),
