@@ -171,17 +171,27 @@ def recovery_request(body: s.RecoveryRequestIn, request: Request, db: Session = 
     recovery_limiter.record_failure(key)
     user = db.scalar(select(User).where(or_(User.username == ident, User.email == ident)))
     if user and user.is_active:
-        db.execute(delete(RecoveryToken).where(RecoveryToken.user_id == user.id))
-        raw, digest = sessions.new_token()
-        db.add(RecoveryToken(user_id=user.id, token_digest=digest, expires_at=utcnow() + RECOVERY_TTL))
-        db.commit()
-        settings = get_settings()
-        # The token travels in the URL fragment so it never reaches server logs.
-        link = f"{settings.base_url.rstrip('/')}/#/reset?token={raw}"
-        try:
-            get_mailer(settings).send_recovery(user.email, link)
-        except Exception:
-            log.exception("Password recovery email delivery failed.")
+        now = utcnow()
+        active_token_id = db.scalar(select(RecoveryToken.id).where(
+            RecoveryToken.user_id == user.id,
+            RecoveryToken.used.is_(False),
+            RecoveryToken.expires_at > now,
+        ).limit(1))
+        # Repeated recovery requests must not invalidate a link already sent to
+        # the account owner. Keep one live token and suppress duplicate emails
+        # until it expires or is consumed.
+        if active_token_id is None:
+            db.execute(delete(RecoveryToken).where(RecoveryToken.user_id == user.id))
+            raw, digest = sessions.new_token()
+            db.add(RecoveryToken(user_id=user.id, token_digest=digest, expires_at=now + RECOVERY_TTL))
+            db.commit()
+            settings = get_settings()
+            # The token travels in the URL fragment so it never reaches server logs.
+            link = f"{settings.base_url.rstrip('/')}/#/reset?token={raw}"
+            try:
+                get_mailer(settings).send_recovery(user.email, link)
+            except Exception:
+                log.exception("Password recovery email delivery failed.")
     return {"detail": "If that account exists, a recovery message has been sent."}
 
 
