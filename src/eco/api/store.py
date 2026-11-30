@@ -187,5 +187,9 @@ def review_submission(submission_id: int, body: s.SubmissionReviewIn, admin: Use
         app_id = manifest.id
     sub.status = "approved" if body.decision == "approve" else "rejected"
     sub.note, sub.reviewed_by = body.note, admin.id
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Another submission with this application id was published first.")
     return s.SubmissionOut(id=sub.id, app_id=app_id, status=sub.status, note=sub.note, created_at=sub.created_at)
