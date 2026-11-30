@@ -9,7 +9,7 @@ This document describes the security controls that exist in the current Orb Eco 
 - Passwords are stored as scrypt hashes with per-password random salts. Verification rejects malformed hash records and bounds the stored scrypt parameters before invoking the KDF.
 - Session, password-recovery and email-verification tokens are generated with a cryptographically secure random source. Only SHA-256 digests are stored in the database.
 - Browser authentication uses an HttpOnly, SameSite=Strict cookie. The browser receives no raw bearer token. Desktop/mobile clients can use a bearer token returned by the login API.
-- Sessions expire after seven days of inactivity or 30 days after creation. Logout revokes the current session; password changes revoke other sessions; password recovery revokes all sessions.
+- Sessions expire after seven days of inactivity or 30 days after creation. Users can list active sessions and revoke individual devices or all other sessions. Logout revokes the current session; password changes revoke other sessions; password recovery revokes all sessions.
 - Email ownership is verified with a single-use, 24-hour token. Only the token digest is stored. Email changes are staged: the existing address remains active until the new address is verified.
 - Recovery tokens expire after 30 minutes. Repeated requests do not invalidate an active token or send duplicate messages while that token remains valid. Recovery responses do not reveal whether an account exists; recovery messages are sent only to verified addresses.
 
