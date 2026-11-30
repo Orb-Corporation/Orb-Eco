@@ -144,14 +144,17 @@ class AppManifest:
 
         name, version = text("name", max_length=100), text("version", max_length=40)
         summary, publisher = text("summary", max_length=5000), text("publisher", max_length=100)
+        categories = strings("categories")
+        audiences = strings("audiences")
+        capabilities = strings("capabilities")
         if errors:
             raise ManifestError("; ".join(errors))
 
         return AppManifest(
             id=app_id, name=name, version=version, source=source,
             availability=availability, summary=summary, publisher=publisher,
-            categories=strings("categories"), audiences=strings("audiences"),
-            capabilities=strings("capabilities"), permissions=permissions,
+            categories=categories, audiences=audiences,
+            capabilities=capabilities, permissions=permissions,
             dependencies=dependencies, min_eco_api=min_api,
             repository_url=urls["repository_url"], website_url=urls["website_url"],
             launch_url=urls["launch_url"], verified=verified,
