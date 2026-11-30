@@ -84,7 +84,6 @@ def login(body: s.LoginIn, request: Request, response: Response, db: Session = D
     ip_key = _client_key(request, "login-ip")
     if login_ip_limiter.is_blocked(ip_key):
         raise HTTPException(429, "Too many sign-in attempts from this network. Try again later.")
-    login_ip_limiter.record_failure(ip_key)
     if limiter.is_blocked(key):
         raise HTTPException(429, "Too many failed attempts. Try again in a few minutes.")
     user = db.scalar(select(User).where(or_(User.username == ident, User.email == ident)))
@@ -92,6 +91,7 @@ def login(body: s.LoginIn, request: Request, response: Response, db: Session = D
     valid = verify_password(body.password, user.password_hash if user else _dummy_hash())
     if not (user and valid and user.is_active):
         limiter.record_failure(key)
+        login_ip_limiter.record_failure(ip_key)
         raise HTTPException(401, "Invalid username, email or password.")
     limiter.reset(key)
     if needs_rehash(user.password_hash):
