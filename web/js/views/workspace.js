@@ -57,6 +57,38 @@ export async function applications({ render }) {
   const [apps, mine] = await Promise.all([get("/apps"), get("/submissions")]);
   const run = (fn) => async () => { try { await fn(); render(); } catch (e) { toast(e.message, "error"); } };
 
+  const permissionEditor = (item) => {
+    if (item.state !== "enabled") return h("span", { class: "muted" }, "External app");
+    if (!item.app.permissions.length) return h("span", { class: "muted" }, "No permissions requested");
+    const controls = item.app.permissions.map((scope, index) => {
+      const id = `scope-${item.app.id}-${index}`;
+      const checkbox = h("input", {
+        id, type: "checkbox", checked: item.granted_scopes.includes(scope),
+        "aria-label": scope
+      });
+      return { checkbox, label: h("label", { class: "scope-option", for: id }, checkbox, scope) };
+    });
+    const save = h("button", { class: "btn small", type: "button" }, "Save permissions");
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        const scopes = controls.filter((entry) => entry.checkbox.checked).map((entry) =>
+          entry.checkbox.getAttribute("aria-label"));
+        await put(`/apps/${item.app.id}/grants`, { scopes });
+        toast("Permissions saved.");
+        render();
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        save.disabled = false;
+      }
+    });
+    return h("details", { class: "permissions-editor" },
+      h("summary", null, `Manage permissions (${item.granted_scopes.length}/${item.app.permissions.length})`),
+      h("div", { class: "scope-options" }, ...controls.map((entry) => entry.label)),
+      save);
+  };
+
   const row = (item) => h("tr", null,
     h("td", null, h("a", { href: `#/store/app/${item.app.id}` }, item.app.name)),
     h("td", null, item.state === "enabled" ? "Integrated" : "External shortcut"),
@@ -64,6 +96,7 @@ export async function applications({ render }) {
     h("td", null, item.granted_scopes.length ? item.granted_scopes.join(", ") : "None"),
     h("td", { class: "row" },
       item.update_available && h("button", { class: "btn small primary", onclick: run(() => post(`/apps/${item.app.id}/update`)) }, "Update"),
+      permissionEditor(item),
       h("button", { class: "btn small danger", onclick: run(() => removeApp(item.app)) }, "Remove")));
 
   const table = apps.length
