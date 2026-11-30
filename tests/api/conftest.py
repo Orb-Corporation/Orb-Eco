@@ -1,5 +1,4 @@
-"""API test fixtures. These need FastAPI, SQLAlchemy and httpx; without them the
-whole directory is skipped (see README: API tests are pending execution)."""
+"""API test fixtures using an isolated SQLite database and an ASGI test client."""
 import pytest
 
 pytest.importorskip("fastapi")
@@ -23,7 +22,7 @@ def client(tmp_path, monkeypatch):
     for cached in (get_settings, get_engine, get_sessionmaker):
         cached.cache_clear()
     registry.clear()
-    for limiter in (auth.limiter, auth.registration_limiter, auth.recovery_limiter,
+    for limiter in (auth.limiter, auth.login_ip_limiter, auth.registration_limiter, auth.recovery_limiter,
                     auth.confirmation_limiter):
         limiter._failures.clear()
     from eco import models  # noqa: F401
