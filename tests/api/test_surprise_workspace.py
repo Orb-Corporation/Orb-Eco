@@ -200,9 +200,12 @@ def test_duplicate_pending_app_ids_cannot_publish_twice(client, user):
 
 def test_invalid_adapter_health_payload_is_reported_as_unhealthy(client, user):
     from eco.integrations import registry
+    from tests.api.test_store_and_apps import _integrated_app
+
+    _integrated_app(client)
 
     class InvalidHealthAdapter:
-        app_id = "aegis"
+        app_id = "demo-app"
         def on_install(self, user_id): pass
         def on_uninstall(self, user_id): pass
         def launch_route(self, user_id): return "/aegis"
@@ -211,6 +214,23 @@ def test_invalid_adapter_health_payload_is_reported_as_unhealthy(client, user):
     registry.register(InvalidHealthAdapter())
     response = client.get("/api/workspace")
     assert response.status_code == 200
-    status = next(item for item in response.json()["integrations"] if item["app_id"] == "aegis")
+    status = next(item for item in response.json()["integrations"] if item["app_id"] == "demo-app")
     assert status["state"] == "unhealthy"
     assert status["detail"] == "Health check failed. Check the integration service logs."
+
+
+def test_listed_only_app_never_appears_connected_even_with_registered_adapter(client, user):
+    from eco.integrations import registry
+
+    class PrematureAdapter:
+        app_id = "aegis"
+        def on_install(self, user_id): pass
+        def on_uninstall(self, user_id): pass
+        def launch_route(self, user_id): return "/aegis"
+        def health(self): return True, "connected"
+
+    registry.register(PrematureAdapter())
+    response = client.get("/api/workspace")
+    status = next(item for item in response.json()["integrations"] if item["app_id"] == "aegis")
+    assert status["state"] == "not_connected"
+    assert status["detail"] == "No integration adapter is registered."
