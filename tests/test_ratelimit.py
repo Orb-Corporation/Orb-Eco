@@ -14,6 +14,23 @@ class LimiterTests(unittest.TestCase):
         t[0] = 61
         self.assertFalse(lim.is_blocked("k"))
 
+    def test_concurrent_updates_are_not_lost(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        lim = FailureLimiter(max_failures=10, window_seconds=60)
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            list(pool.map(lim.record_failure, ["shared-ip"] * 100))
+        self.assertTrue(lim.is_blocked("shared-ip"))
+        self.assertEqual(len(lim._failures["shared-ip"]), 100)
+
+    def test_invalid_thresholds_are_rejected(self):
+        with self.assertRaises(ValueError):
+            FailureLimiter(max_failures=0)
+        with self.assertRaises(ValueError):
+            FailureLimiter(window_seconds=0)
+        with self.assertRaises(ValueError):
+            FailureLimiter(max_keys=0)
+
     def test_reset_clears(self):
         lim = FailureLimiter(max_failures=1)
         lim.record_failure("k")
