@@ -1,6 +1,8 @@
 """Workspace: favourites, ordering, recents, preferences and integration status."""
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,6 +15,7 @@ from eco.integrations import registry
 from eco.models import AppRow, User, UserApp, WorkspacePref
 from eco.core.manifest import Availability
 
+log = logging.getLogger("eco.workspace")
 router = APIRouter(prefix="/api/workspace", tags=["workspace"])
 
 
@@ -35,9 +38,14 @@ def integration_status(db: Session) -> list[dict]:
     for row in rows:
         adapter = registry.get(row.id)
         if adapter is not None:
-            healthy, detail = adapter.health()
-            status.append({"app_id": row.id, "name": row.name, "state": "connected" if healthy else "unhealthy",
-                           "detail": detail})
+            try:
+                healthy, detail = adapter.health()
+                status.append({"app_id": row.id, "name": row.name,
+                               "state": "connected" if healthy else "unhealthy", "detail": detail})
+            except Exception:
+                log.exception("Integration health check failed for app %s", row.id)
+                status.append({"app_id": row.id, "name": row.name, "state": "unhealthy",
+                               "detail": "Health check failed. Check the integration service logs."})
         else:
             status.append({"app_id": row.id, "name": row.name, "state": "not_connected",
                            "detail": "No integration adapter is registered."})
