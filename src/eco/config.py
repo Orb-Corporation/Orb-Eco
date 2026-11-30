@@ -4,13 +4,14 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ECO_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="ECO_", env_file=".env", extra="ignore", populate_by_name=True)
 
     environment: str = "development"            # development | production
     database_url: str = "sqlite:///./eco_dev.db"  # PostgreSQL in production
@@ -25,6 +26,16 @@ class Settings(BaseSettings):
     smtp_user: str | None = None
     smtp_password: str | None = None
     smtp_from: str = "no-reply@localhost"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_postgres_url(cls, value: str) -> str:
+        # Render and other hosts often expose PostgreSQL URLs without a driver suffix.
+        if isinstance(value, str) and value.startswith("postgres://"):
+            return "postgresql+psycopg://" + value[len("postgres://"):]
+        if isinstance(value, str) and value.startswith("postgresql://"):
+            return "postgresql+psycopg://" + value[len("postgresql://"):]
+        return value
 
     @property
     def is_production(self) -> bool:
