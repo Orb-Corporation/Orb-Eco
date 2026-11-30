@@ -167,3 +167,71 @@ def test_integration_adapter_cannot_return_an_external_launch_route(client, user
     response = client.post("/api/apps/demo-app/launch")
     assert response.status_code == 502
     assert "outside.example" not in response.text
+
+
+def test_real_update_adapter_advances_version_only_after_success(client, user):
+    _integrated_app(client)
+    calls = []
+
+    class UpdatingAdapter:
+        app_id = "demo-app"
+        def on_install(self, user_id): pass
+        def on_uninstall(self, user_id): pass
+        def on_update(self, user_id, old_version, new_version):
+            calls.append((user_id, old_version, new_version))
+        def launch_route(self, user_id): return "/demo"
+        def health(self): return True, "ok"
+
+    registry.register(UpdatingAdapter())
+    assert client.post("/api/apps/demo-app/install").status_code == 201
+
+    from eco.core.manifest import AppManifest
+    from eco.db import get_sessionmaker
+    from eco.services.catalog import upsert_manifest
+    manifest = AppManifest.from_dict(dict(
+        id="demo-app", name="Demo", version="2.0", source="orb_official",
+        availability="integrated", summary="s", publisher="Orb"))
+    with get_sessionmaker()() as db:
+        upsert_manifest(db, manifest)
+        db.commit()
+
+    before = client.get("/api/apps").json()[0]
+    assert before["update_available"] is True
+    response = client.post("/api/apps/demo-app/update")
+    assert response.status_code == 200
+    assert response.json()["installed_version"] == "2.0"
+    assert response.json()["update_available"] is False
+    assert calls == [(user["user"]["id"], "1.0", "2.0")]
+
+
+def test_failed_real_update_keeps_the_installed_version(client, user):
+    _integrated_app(client)
+
+    class FailingUpdateAdapter:
+        app_id = "demo-app"
+        def on_install(self, user_id): pass
+        def on_uninstall(self, user_id): pass
+        def on_update(self, user_id, old_version, new_version):
+            raise RuntimeError("private update traceback")
+        def launch_route(self, user_id): return "/demo"
+        def health(self): return True, "ok"
+
+    registry.register(FailingUpdateAdapter())
+    assert client.post("/api/apps/demo-app/install").status_code == 201
+
+    from eco.core.manifest import AppManifest
+    from eco.db import get_sessionmaker
+    from eco.services.catalog import upsert_manifest
+    manifest = AppManifest.from_dict(dict(
+        id="demo-app", name="Demo", version="2.0", source="orb_official",
+        availability="integrated", summary="s", publisher="Orb"))
+    with get_sessionmaker()() as db:
+        upsert_manifest(db, manifest)
+        db.commit()
+
+    response = client.post("/api/apps/demo-app/update")
+    assert response.status_code == 502
+    assert "private update traceback" not in response.text
+    installed = client.get("/api/apps").json()[0]
+    assert installed["installed_version"] == "1.0"
+    assert installed["update_available"] is True
