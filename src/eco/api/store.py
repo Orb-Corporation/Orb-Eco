@@ -148,7 +148,7 @@ def pending_submissions(_: User = Depends(require_admin), db: Session = Depends(
 @router.post("/admin/submissions/{submission_id}/review", response_model=s.SubmissionOut)
 def review_submission(submission_id: int, body: s.SubmissionReviewIn, admin: User = Depends(require_admin),
                       db: Session = Depends(get_db)):
-    sub = db.get(Submission, submission_id)
+    sub = db.scalar(select(Submission).where(Submission.id == submission_id).with_for_update())
     if sub is None or sub.status != "pending":
         raise HTTPException(404, "No pending submission with that id.")
     try:
