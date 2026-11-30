@@ -23,6 +23,18 @@ class CatalogFileTests(unittest.TestCase):
                 load_manifests(Path(d))
             self.assertIn("bad.json", str(ctx.exception))
 
+    def test_dependency_cycle_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            common = dict(source="orb_official", availability="listed_only",
+                          summary="s", publisher="p")
+            Path(d, "a.json").write_text(json.dumps(dict(
+                id="app-a", name="A", version="1", dependencies=["app-b"], **common)))
+            Path(d, "b.json").write_text(json.dumps(dict(
+                id="app-b", name="B", version="1", dependencies=["app-a"], **common)))
+            with self.assertRaises(CatalogError) as ctx:
+                load_manifests(Path(d))
+            self.assertIn("dependency cycle", str(ctx.exception))
+
     def test_unknown_dependency_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             Path(d, "a.json").write_text(json.dumps(dict(
