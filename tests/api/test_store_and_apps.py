@@ -150,3 +150,20 @@ def test_integration_launch_failure_is_logged_and_sanitized(client, user):
     response = client.post("/api/apps/demo-app/launch")
     assert response.status_code == 502
     assert "private integration traceback" not in response.text
+
+
+def test_integration_adapter_cannot_return_an_external_launch_route(client, user):
+    _integrated_app(client)
+
+    class InvalidRouteAdapter:
+        app_id = "demo-app"
+        def on_install(self, user_id): pass
+        def on_uninstall(self, user_id): pass
+        def launch_route(self, user_id): return "https://outside.example/"
+        def health(self): return True, "ok"
+
+    registry.register(InvalidRouteAdapter())
+    assert client.post("/api/apps/demo-app/install").status_code == 201
+    response = client.post("/api/apps/demo-app/launch")
+    assert response.status_code == 502
+    assert "outside.example" not in response.text
