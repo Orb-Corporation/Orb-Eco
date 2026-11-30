@@ -1,8 +1,7 @@
 """Surprise Me recommendation engine.
 
-Pure function over real catalog metadata: audiences, capabilities, categories,
-dependencies and compatibility. It never installs anything and never grants
-permissions; it only proposes a package the user can edit and must approve.
+Pure function over real catalog metadata. It never installs applications and
+never grants permissions; it only proposes a bounded package for user approval.
 """
 from __future__ import annotations
 
@@ -11,6 +10,8 @@ from dataclasses import dataclass, field
 from eco.core.manifest import AppManifest, Availability
 
 ECO_API_VERSION = 1
+MAX_RECOMMENDATION_ITEMS = 200
+MAX_RECOMMENDATION_LIMIT = 100
 
 
 @dataclass(frozen=True)
@@ -18,8 +19,8 @@ class Item:
     app: AppManifest
     score: int
     reasons: tuple[str, ...]
-    required_by: tuple[str, ...] = ()   # set when pulled in as a dependency
-    actionable: bool = True             # False when only listed, not installable
+    required_by: tuple[str, ...] = ()
+    actionable: bool = True
 
 
 @dataclass
@@ -33,11 +34,11 @@ class Package:
 
 def recommend(catalog: list[AppManifest], audience: str, needs: tuple[str, ...] = (),
               limit: int = 8) -> Package:
-    if limit < 1:
-        raise ValueError("limit must be positive")
+    if limit < 1 or limit > MAX_RECOMMENDATION_LIMIT:
+        raise ValueError(f"limit must be between 1 and {MAX_RECOMMENDATION_LIMIT}")
     audience = audience.strip().lower()
     needs = tuple(dict.fromkeys(n.strip().lower() for n in needs if n.strip()))
-    by_id = {a.id: a for a in catalog}
+    by_id = {app.id: app for app in catalog}
     package = Package(audience=audience, needs=needs)
 
     scored: list[Item] = []
@@ -58,53 +59,72 @@ def recommend(catalog: list[AppManifest], audience: str, needs: tuple[str, ...] 
             continue
         if app.verified:
             score += 1
-        scored.append(Item(app, score, tuple(reasons),
-                           actionable=app.availability is not Availability.LISTED_ONLY))
+        scored.append(Item(
+            app, score, tuple(reasons),
+            actionable=app.availability is not Availability.LISTED_ONLY,
+        ))
 
-    # Deterministic order: score desc, then name, so results are stable.
-    scored.sort(key=lambda i: (-i.score, i.app.name.lower(), i.app.id))
+    # Deterministic ranking: score descending, then name and ID ascending.
+    scored.sort(key=lambda item: (-item.score, item.app.name.lower(), item.app.id))
     chosen = scored[:limit]
-    chosen_ids = {i.app.id for i in chosen}
 
-    # Resolve the complete dependency closure, not only one level.
+    # Resolve the dependency closure with iterative DFS. A recursion-based walk
+    # can hit Python's recursion limit on a long chain from a reviewed manifest.
     items_by_id = {item.app.id: item for item in chosen}
     extra_order: list[str] = []
     required_by: dict[str, list[str]] = {}
     unresolved: dict[str, list[str]] = {}
     expanded: set[str] = set()
-    visiting: list[str] = []
+    visiting: set[str] = set()
 
-    def expand(parent: AppManifest) -> None:
-        if parent.id in expanded or parent.id in visiting:
-            return
-        visiting.append(parent.id)
-        for dep_id in parent.dependencies:
-            dep = by_id.get(dep_id)
-            if dep is None:
-                unresolved.setdefault(parent.id, []).append(dep_id)
+    for root in chosen:
+        stack: list[tuple[str, bool]] = [(root.app.id, False)]
+        while stack:
+            app_id, exiting = stack.pop()
+            if exiting:
+                visiting.discard(app_id)
+                expanded.add(app_id)
                 continue
-            if dep.min_eco_api > ECO_API_VERSION:
-                package.skipped_incompatible.append(dep.id)
-                unresolved.setdefault(parent.id, []).append(dep.id)
-                continue
-            if dep_id in visiting:
-                unresolved.setdefault(parent.id, []).append(dep_id)
+            if app_id in expanded or app_id in visiting:
                 continue
 
-            parents = required_by.setdefault(dep_id, [])
-            if parent.id not in parents:
-                parents.append(parent.id)
-            if dep_id not in items_by_id:
-                items_by_id[dep_id] = Item(
-                    dep, 0, (f"Required by {parent.name}",),
-                    actionable=dep.availability is not Availability.LISTED_ONLY)
-                extra_order.append(dep_id)
-            expand(dep)
-        visiting.pop()
-        expanded.add(parent.id)
+            parent = by_id.get(app_id)
+            if parent is None:
+                continue
+            visiting.add(app_id)
+            stack.append((app_id, True))
 
-    for item in chosen:
-        expand(item.app)
+            # Reverse push order to preserve the manifest's original dependency
+            # order during depth-first traversal.
+            for dep_id in reversed(parent.dependencies):
+                dep = by_id.get(dep_id)
+                if dep is None:
+                    unresolved.setdefault(parent.id, []).append(dep_id)
+                    continue
+                if dep.min_eco_api > ECO_API_VERSION:
+                    package.skipped_incompatible.append(dep.id)
+                    unresolved.setdefault(parent.id, []).append(dep_id)
+                    continue
+                if dep_id in visiting:
+                    unresolved.setdefault(parent.id, []).append(dep_id)
+                    continue
+
+                parents = required_by.setdefault(dep_id, [])
+                if parent.id not in parents:
+                    parents.append(parent.id)
+
+                if dep_id not in items_by_id:
+                    if len(items_by_id) >= MAX_RECOMMENDATION_ITEMS:
+                        unresolved.setdefault(parent.id, []).append(dep_id)
+                        continue
+                    items_by_id[dep_id] = Item(
+                        dep, 0, (f"Required by {parent.name}",),
+                        actionable=dep.availability is not Availability.LISTED_ONLY,
+                    )
+                    extra_order.append(dep_id)
+
+                if dep_id not in expanded and dep_id not in visiting:
+                    stack.append((dep_id, False))
 
     package.items = [
         Item(item.app, item.score, item.reasons,
@@ -116,7 +136,7 @@ def recommend(catalog: list[AppManifest], audience: str, needs: tuple[str, ...] 
         for app_id in extra_order
     ]
     package.unresolved_dependencies = {
-        app_id: sorted(set(deps)) for app_id, deps in unresolved.items()
+        app_id: sorted(set(dependencies)) for app_id, dependencies in unresolved.items()
     }
     package.skipped_incompatible = sorted(set(package.skipped_incompatible))
     return package
