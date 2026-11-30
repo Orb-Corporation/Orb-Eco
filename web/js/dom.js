@@ -35,6 +35,7 @@ export function badges(app) {
   return h("div", { class: "row" },
     h("span", { class: `badge ${app.availability === "listed_only" ? "warn" : ""}` }, AVAILABILITY[app.availability]),
     h("span", { class: "badge" }, SOURCE[app.source]),
+    app.published === false && h("span", { class: "badge warn" }, "No longer listed"),
     app.verified && h("span", { class: "badge ok" }, "Verified"),
     app.user_state === "enabled" && h("span", { class: "badge ok" }, "In workspace"),
     app.user_state === "linked" && h("span", { class: "badge ok" }, "Shortcut in workspace"));
