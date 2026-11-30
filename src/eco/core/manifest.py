@@ -6,6 +6,7 @@ installation state is per-user and must come from a real install/detect step.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from enum import Enum
 
@@ -52,26 +53,47 @@ class AppManifest:
     @staticmethod
     def from_dict(data: dict) -> "AppManifest":
         errors: list[str] = []
+        if not isinstance(data, dict):
+            raise ManifestError("manifest must be a JSON object")
 
-        def text(key: str, required: bool = True) -> str | None:
+        def text(key: str, required: bool = True, max_length: int | None = None) -> str | None:
             value = data.get(key)
-            if value is None or value == "":
+            if value is None:
                 if required:
                     errors.append(f"'{key}' is required")
                 return None
             if not isinstance(value, str):
                 errors.append(f"'{key}' must be a string")
                 return None
-            return value.strip()
+            value = value.strip()
+            if not value:
+                if required:
+                    errors.append(f"'{key}' is required and cannot be blank")
+                return None
+            if max_length is not None and len(value) > max_length:
+                errors.append(f"'{key}' must be at most {max_length} characters")
+                return None
+            return value
 
         def strings(key: str) -> tuple[str, ...]:
             value = data.get(key, [])
             if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
                 errors.append(f"'{key}' must be a list of strings")
                 return ()
-            return tuple(dict.fromkeys(v.strip().lower() for v in value))
+            if len(value) > 50:
+                errors.append(f"'{key}' cannot contain more than 50 entries")
+            cleaned = []
+            for item in value[:50]:
+                item = item.strip().lower()
+                if not item:
+                    errors.append(f"'{key}' cannot contain blank entries")
+                elif len(item) > 64:
+                    errors.append(f"entries in '{key}' must be at most 64 characters")
+                else:
+                    cleaned.append(item)
+            return tuple(dict.fromkeys(cleaned))
 
-        app_id = text("id")
+        app_id = text("id", max_length=63)
         if app_id and not SLUG_RE.match(app_id):
             errors.append("'id' must be a lowercase slug (letters, digits, hyphens)")
 
@@ -92,13 +114,20 @@ class AppManifest:
                 errors.append(f"permission '{scope}' is not a valid scope (e.g. 'files.read')")
 
         dependencies = strings("dependencies")
+        for dep_id in dependencies:
+            if not SLUG_RE.match(dep_id):
+                errors.append(f"dependency '{dep_id}' must be a lowercase slug")
         if app_id and app_id in dependencies:
             errors.append("an application cannot depend on itself")
 
-        urls = {k: text(k, required=False) for k in ("repository_url", "website_url", "launch_url")}
+        urls = {k: text(k, required=False, max_length=500)
+                for k in ("repository_url", "website_url", "launch_url")}
         for key, url in urls.items():
-            if url and not url.startswith(("https://", "http://")):
-                errors.append(f"'{key}' must be an http(s) URL")
+            if url:
+                parsed = urlsplit(url)
+                if (parsed.scheme.lower() not in ("https", "http") or not parsed.hostname
+                        or parsed.username is not None or parsed.password is not None):
+                    errors.append(f"'{key}' must be a valid http(s) URL without embedded credentials")
         if availability is Availability.EXTERNAL_LAUNCH and not urls["launch_url"]:
             errors.append("external applications need 'launch_url'")
 
@@ -113,8 +142,8 @@ class AppManifest:
             errors.append("'min_eco_api' must be a positive integer")
             min_api = 1
 
-        name, version = text("name"), text("version")
-        summary, publisher = text("summary"), text("publisher")
+        name, version = text("name", max_length=100), text("version", max_length=40)
+        summary, publisher = text("summary", max_length=5000), text("publisher", max_length=100)
         if errors:
             raise ManifestError("; ".join(errors))
 
