@@ -225,15 +225,19 @@ def test_unverified_email_cannot_receive_password_recovery(client, make_user, mo
 
 def test_email_change_keeps_old_address_until_new_address_is_verified(client, user, monkeypatch):
     sent = []
+    recovery_links = []
 
     class Capture:
         def send_recovery(self, to, link):
-            pass
+            recovery_links.append((to, link))
 
         def send_verification(self, to, link):
             sent.append((to, link))
 
     monkeypatch.setattr("eco.api.auth.get_mailer", lambda settings: Capture())
+    assert client.post("/api/auth/recovery/request", json={"identifier": "ada"}).status_code == 202
+    recovery_token = recovery_links[0][1].split("token=")[1]
+
     bad = client.post("/api/me/email", json={
         "email": "new-address@example.org",
         "current_password": "incorrect password",
@@ -257,6 +261,9 @@ def test_email_change_keeps_old_address_until_new_address_is_verified(client, us
     assert profile["email"] == "new-address@example.org"
     assert profile["pending_email"] is None
     assert profile["email_verified"] is True
+    assert client.post("/api/auth/recovery/confirm", json={
+        "token": recovery_token, "new_password": "stale recovery password"
+    }).status_code == 400
 
 
 def test_registration_verification_link_is_replaced_when_resend_is_requested(client, monkeypatch):
