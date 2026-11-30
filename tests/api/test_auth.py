@@ -16,6 +16,20 @@ def test_weak_password_rejected(client):
     assert r.status_code == 422
 
 
+def test_ip_limiter_counts_failed_signins_not_successful_signins(client, user):
+    from eco.api import auth
+
+    assert client.post("/api/auth/login", json={
+        "identifier": "ada", "password": PASSWORD
+    }).status_code == 200
+    assert not auth.login_ip_limiter._failures
+
+    assert client.post("/api/auth/login", json={
+        "identifier": "ada", "password": "incorrect password here"
+    }).status_code == 401
+    assert auth.login_ip_limiter._failures
+
+
 def test_login_wrong_password_then_rate_limited(client, user):
     client.post("/api/auth/logout")
     for _ in range(5):
