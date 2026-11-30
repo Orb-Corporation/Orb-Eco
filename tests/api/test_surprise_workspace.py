@@ -4,6 +4,26 @@ def test_recommend_uses_real_metadata(client):
     assert client.post("/api/surprise/recommend", json={"audience": "manufacturing"}).json()["items"] == []
 
 
+def test_recommendation_inputs_are_normalized_and_bounded(client):
+    response = client.post("/api/surprise/recommend", json={
+        "audience": " EDUCATION ",
+        "needs": [" Documents ", "documents"],
+    })
+    assert response.status_code == 200
+    assert response.json()["audience"] == "education"
+    assert response.json()["needs"] == ["documents"]
+
+    assert client.post("/api/surprise/recommend", json={
+        "audience": "   ", "needs": []
+    }).status_code == 422
+    assert client.post("/api/surprise/recommend", json={
+        "audience": "education", "needs": ["x" * 65]
+    }).status_code == 422
+    assert client.post("/api/surprise/recommend", json={
+        "audience": "education", "needs": ["   "]
+    }).status_code == 422
+
+
 def test_apply_requires_approval_and_sign_in(client, user):
     assert client.post("/api/surprise/apply", json={"approved": False, "app_ids": ["libreoffice"]}).status_code == 422
     r = client.post("/api/surprise/apply", json={"approved": True, "app_ids": ["libreoffice", "orboffice", "ghost"]})
