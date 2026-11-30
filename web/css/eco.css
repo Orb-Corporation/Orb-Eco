@@ -196,7 +196,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
 input:focus, select:focus, textarea:focus { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 10%, transparent); }
 input[type="checkbox"], input[type="radio"] { width: auto; min-height: auto; accent-color: var(--ink); }
 textarea { min-height: 10rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86rem; }
-.filters { display: grid; grid-template-columns: 2fr repeat(5, minmax(0, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.filters { display: grid; grid-template-columns: 2fr repeat(6, minmax(0, 1fr)); gap: .75rem; margin: 1.25rem 0; }
 .permissions-editor { max-width: 15rem; }
 .permissions-editor summary { cursor: pointer; font-size: .8rem; font-weight: 650; white-space: nowrap; }
 .permissions-editor[open] { padding: .65rem; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); }
