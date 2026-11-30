@@ -260,6 +260,66 @@ def confirm_email_verification(body: s.EmailVerificationConfirmIn, request: Requ
     return {"detail": "Your email address has been verified.", "email": account.email}
 
 
+@router.get("/me/sessions", response_model=list[s.SessionOut])
+def list_sessions(user: User = Depends(current_user), current: SessionRow = Depends(current_session),
+                  db: Session = Depends(get_db)):
+    """List this account's active sessions without exposing session credentials."""
+    rows = db.scalars(
+        select(SessionRow)
+        .where(SessionRow.user_id == user.id, SessionRow.revoked.is_(False))
+        .order_by(SessionRow.created_at.desc())
+    ).all()
+    now = utcnow()
+    active = [
+        row for row in rows
+        if sessions.is_valid(sessions.SessionTimes(
+            as_utc(row.created_at), as_utc(row.last_seen_at), row.revoked
+        ), now)
+    ]
+    return [
+        s.SessionOut(
+            id=row.id,
+            created_at=row.created_at,
+            last_seen_at=row.last_seen_at,
+            user_agent=row.user_agent,
+            current=row.id == current.id,
+        )
+        for row in active
+    ]
+
+
+@router.delete("/me/sessions/{session_id}", status_code=204)
+def revoke_session(session_id: int, response: Response, user: User = Depends(current_user),
+                   current: SessionRow = Depends(current_session), db: Session = Depends(get_db)):
+    """Revoke one session belonging to the signed-in account."""
+    target = db.scalar(select(SessionRow).where(
+        SessionRow.id == session_id, SessionRow.user_id == user.id
+    ).with_for_update())
+    if target is None:
+        raise HTTPException(404, "Session not found.")
+    target.revoked = True
+    db.commit()
+    if target.id == current.id:
+        clear_session_cookie(response)
+
+
+@router.post("/me/sessions/revoke-others", response_model=s.SessionsRevokedOut)
+def revoke_other_sessions(user: User = Depends(current_user), current: SessionRow = Depends(current_session),
+                          db: Session = Depends(get_db)):
+    """Sign out every other device while preserving the session making this request."""
+    result = db.execute(
+        update(SessionRow)
+        .where(
+            SessionRow.user_id == user.id,
+            SessionRow.id != current.id,
+            SessionRow.revoked.is_(False),
+        )
+        .values(revoked=True)
+    )
+    db.commit()
+    return s.SessionsRevokedOut(revoked=result.rowcount or 0)
+
+
 @router.post("/me/password", status_code=204)
 def change_password(body: s.PasswordChangeIn, user: User = Depends(current_user),
                     row: SessionRow = Depends(current_session), db: Session = Depends(get_db)):
