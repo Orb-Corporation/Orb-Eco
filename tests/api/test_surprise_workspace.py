@@ -196,3 +196,21 @@ def test_duplicate_pending_app_ids_cannot_publish_twice(client, user):
     )
     assert second_review.status_code == 409
     assert len(client.get("/api/admin/submissions").json()) == 1
+
+
+def test_invalid_adapter_health_payload_is_reported_as_unhealthy(client, user):
+    from eco.integrations import registry
+
+    class InvalidHealthAdapter:
+        app_id = "aegis"
+        def on_install(self, user_id): pass
+        def on_uninstall(self, user_id): pass
+        def launch_route(self, user_id): return "/aegis"
+        def health(self): return "yes", "x" * 1000
+
+    registry.register(InvalidHealthAdapter())
+    response = client.get("/api/workspace")
+    assert response.status_code == 200
+    status = next(item for item in response.json()["integrations"] if item["app_id"] == "aegis")
+    assert status["state"] == "unhealthy"
+    assert status["detail"] == "Health check failed. Check the integration service logs."
