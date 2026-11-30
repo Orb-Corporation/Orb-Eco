@@ -23,6 +23,21 @@ class PasswordTests(unittest.TestCase):
         self.assertFalse(passwords.verify_password("x" * 12, "garbage"))
         self.assertFalse(passwords.verify_password("x" * 12, "md5$1$2$3$aa$bb"))
 
+    def test_untrusted_scrypt_parameters_are_rejected_before_derivation(self):
+        valid_salt = "00" * passwords.SALT_BYTES
+        valid_hash = "00" * passwords.KEY_BYTES
+        self.assertFalse(passwords.verify_password(
+            "password", f"scrypt$999999999$8$1${valid_salt}${valid_hash}"))
+        self.assertFalse(passwords.verify_password(
+            "password", f"scrypt$32768$999$1${valid_salt}${valid_hash}"))
+        self.assertFalse(passwords.verify_password(
+            "password", f"scrypt$32768$8$1${valid_salt}$00"))
+        self.assertTrue(passwords.needs_rehash(
+            f"scrypt$999999999$8$1${valid_salt}${valid_hash}"))
+
+    def test_password_verifier_rejects_oversized_input(self):
+        self.assertFalse(passwords.verify_password("x" * 257, "garbage"))
+
     def test_rehash_detection(self):
         self.assertFalse(passwords.needs_rehash(passwords.hash_password("long enough pw")))
         self.assertTrue(passwords.needs_rehash("scrypt$1024$8$1$aa$bb"))
