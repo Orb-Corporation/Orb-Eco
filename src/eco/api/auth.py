@@ -25,6 +25,7 @@ from eco.services.mail import get_mailer
 log = logging.getLogger("eco.auth")
 router = APIRouter(prefix="/api", tags=["eco-id"])
 limiter = FailureLimiter(max_failures=5, window_seconds=900)
+login_ip_limiter = FailureLimiter(max_failures=30, window_seconds=900)
 registration_limiter = FailureLimiter(max_failures=10, window_seconds=3600)
 recovery_limiter = FailureLimiter(max_failures=5, window_seconds=900)
 confirmation_limiter = FailureLimiter(max_failures=10, window_seconds=900)
@@ -79,7 +80,11 @@ def register(body: s.RegisterIn, request: Request, response: Response, db: Sessi
 @router.post("/auth/login", response_model=s.AuthOut)
 def login(body: s.LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     ident = body.identifier.strip().lower()
-    key = f"{request.client.host if request.client else '-'}|{ident}"
+    key = _client_key(request, "login", ident)
+    ip_key = _client_key(request, "login-ip")
+    if login_ip_limiter.is_blocked(ip_key):
+        raise HTTPException(429, "Too many sign-in attempts from this network. Try again later.")
+    login_ip_limiter.record_failure(ip_key)
     if limiter.is_blocked(key):
         raise HTTPException(429, "Too many failed attempts. Try again in a few minutes.")
     user = db.scalar(select(User).where(or_(User.username == ident, User.email == ident)))
@@ -151,7 +156,7 @@ def delete_account(body: s.DeleteAccountIn, response: Response, user: User = Dep
 def recovery_request(body: s.RecoveryRequestIn, request: Request, db: Session = Depends(get_db)):
     """Always answers 202 so the response never reveals whether an account exists."""
     ident = body.identifier.strip().lower()
-    key = _client_key(request, "recovery", ident)
+    key = _client_key(request, "recovery")
     if recovery_limiter.is_blocked(key):
         return {"detail": "If that account exists, a recovery message has been sent."}
     recovery_limiter.record_failure(key)
