@@ -46,6 +46,10 @@ class FailureLimiter:
                 self._failures.pop(oldest_key, None)
             self._failures.setdefault(key, q).append(self._clock())
 
+    def record_attempt(self, key: str) -> None:
+        """Count a request attempt even when it is not an authentication failure."""
+        self.record_failure(key)
+
     def reset(self, key: str) -> None:
         with self._lock:
             self._failures.pop(key, None)
