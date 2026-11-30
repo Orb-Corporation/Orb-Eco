@@ -111,14 +111,15 @@ def upsert_review(app_id: str, body: s.ReviewIn, user: User = Depends(current_us
 
 @router.post("/submissions", response_model=s.SubmissionOut, status_code=201)
 def submit(body: s.SubmissionIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    data = dict(body.manifest, source=Source.COMMUNITY.value, verified=False)
+    incoming = dict(body.manifest, source=Source.COMMUNITY.value, verified=False)
     try:
-        manifest = AppManifest.from_dict(data)
+        manifest = AppManifest.from_dict(incoming)
     except ManifestError as exc:
         raise HTTPException(422, str(exc))
     if db.get(AppRow, manifest.id):
         raise HTTPException(409, "An application with that id already exists.")
-    sub = Submission(user_id=user.id, manifest=data)
+    # Discard unknown fields and persist only the validated manifest contract.
+    sub = Submission(user_id=user.id, manifest=manifest.to_dict())
     db.add(sub)
     db.commit()
     return s.SubmissionOut(id=sub.id, app_id=manifest.id, status=sub.status, note="", created_at=sub.created_at)
