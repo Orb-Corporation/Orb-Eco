@@ -94,8 +94,8 @@ its dependencies are available.
   psycopg 3 driver automatically. Do not rely on the service's local SQLite file for
   production user data: ephemeral filesystems can be reset during deploys or restarts.
 
-The app logs a warning when production is configured with SQLite or without SMTP. Password
-recovery links will not be delivered until SMTP settings are configured. In Docker Compose,
+Production startup refuses SQLite and requires PostgreSQL, HTTPS base URLs and Secure cookies.
+SMTP remains optional; without it, password recovery links cannot be delivered and the app logs a warning. In Docker Compose,
 the SMTP host, port, username, password and sender are passed through from the environment.
 
 ## Current engineering boundaries
