@@ -14,7 +14,7 @@ class Settings(BaseSettings):
 
     environment: str = "development"            # development | production
     database_url: str = "sqlite:///./eco_dev.db"  # PostgreSQL in production
-    secure_cookies: bool = False                 # must be true behind HTTPS
+    secure_cookies: bool = True                 # must be true behind HTTPS
     base_url: str = "http://localhost:8000"      # used in recovery links
     catalog_dir: Path = ROOT / "catalog"
     web_dir: Path = ROOT / "web"
