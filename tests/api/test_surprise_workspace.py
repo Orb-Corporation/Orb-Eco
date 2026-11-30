@@ -44,6 +44,7 @@ def test_submission_review_flow(client, user, make_user):
     r = client.post("/api/submissions", json={"manifest": manifest})
     assert r.status_code == 201                      # 'verified' is forced to False, never self-declared
     assert client.get("/api/store/apps/my-tool").status_code == 404   # not published yet
+    assert client.get("/api/admin/submissions").status_code == 403
     assert client.post(f"/api/admin/submissions/{r.json()['id']}/review", json={"decision": "approve"}).status_code == 403
     from eco.db import get_sessionmaker
     from eco.models import User
@@ -51,6 +52,10 @@ def test_submission_review_flow(client, user, make_user):
     with get_sessionmaker()() as db:
         db.scalar(select(User).where(User.username == "ada")).is_admin = True
         db.commit()
+    queue = client.get("/api/admin/submissions")
+    assert queue.status_code == 200
+    assert queue.json()[0]["manifest"]["name"] == "My Tool"
+    assert queue.json()[0]["submitted_by"] == "ada"
     ok = client.post(f"/api/admin/submissions/{r.json()['id']}/review", json={"decision": "approve"})
     assert ok.status_code == 200
     detail = client.get("/api/store/apps/my-tool").json()
