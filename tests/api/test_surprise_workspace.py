@@ -42,7 +42,8 @@ def test_infra_targets_need_https_and_are_private(client, user, make_user):
 
 def test_submission_review_flow(client, user, make_user):
     manifest = dict(id="my-tool", name="My Tool", version="1.0", availability="external", summary="s",
-                    publisher="Ada", launch_url="https://example.org/", verified=True)
+                    publisher="Ada", launch_url="https://example.org/", verified=True,
+                    unexpected_internal_flag=True)
     r = client.post("/api/submissions", json={"manifest": manifest})
     assert r.status_code == 201                      # 'verified' is forced to False, never self-declared
     assert client.get("/api/store/apps/my-tool").status_code == 404   # not published yet
@@ -57,6 +58,8 @@ def test_submission_review_flow(client, user, make_user):
     queue = client.get("/api/admin/submissions")
     assert queue.status_code == 200
     assert queue.json()[0]["manifest"]["name"] == "My Tool"
+    assert "unexpected_internal_flag" not in queue.json()[0]["manifest"]
+    assert queue.json()[0]["manifest"]["verified"] is False
     assert queue.json()[0]["submitted_by"] == "ada"
     ok = client.post(f"/api/admin/submissions/{r.json()['id']}/review", json={"decision": "approve"})
     assert ok.status_code == 200
