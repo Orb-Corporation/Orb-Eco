@@ -96,7 +96,12 @@ def launch(db: Session, user_id: int, app: AppRow) -> dict:
         adapter = registry.get(app.id)
         if adapter is None:
             raise LifecycleError(501, f"{app.name} has no registered integration runtime.")
-        result = {"mode": "integrated", "route": adapter.launch_route(user_id)}
+        try:
+            route = adapter.launch_route(user_id)
+        except Exception as exc:
+            log.exception("Integration launch failed for app %s", app.id)
+            raise LifecycleError(502, f"{app.name} could not be launched. Check the integration service logs.") from exc
+        result = {"mode": "integrated", "route": route}
     record.last_opened_at = datetime.now(timezone.utc)
     return result
 
