@@ -30,6 +30,7 @@ registration_limiter = FailureLimiter(max_failures=10, window_seconds=3600)
 recovery_limiter = FailureLimiter(max_failures=5, window_seconds=900)
 confirmation_limiter = FailureLimiter(max_failures=10, window_seconds=900)
 email_verification_limiter = FailureLimiter(max_failures=3, window_seconds=3600)
+email_verification_confirm_limiter = FailureLimiter(max_failures=10, window_seconds=3600)
 
 
 def _client_key(request: Request, purpose: str, identity: str = "") -> str:
@@ -91,7 +92,11 @@ def register(body: s.RegisterIn, request: Request, response: Response, db: Sessi
     if registration_limiter.is_blocked(key):
         raise HTTPException(429, "Too many registration attempts. Try again later.")
     registration_limiter.record_failure(key)
-    taken = db.scalar(select(User.id).where(or_(User.username == body.username, User.email == body.email)))
+    taken = db.scalar(select(User.id).where(or_(
+        User.username == body.username,
+        User.email == body.email,
+        User.pending_email == body.email,
+    )))
     if taken:
         raise HTTPException(409, "That username or email is already in use.")
     user = User(username=body.username, email=body.email,
@@ -206,7 +211,12 @@ def request_email_verification(request: Request, user: User = Depends(current_us
 
 
 @router.post("/auth/email-verification/confirm")
-def confirm_email_verification(body: s.EmailVerificationConfirmIn, db: Session = Depends(get_db)):
+def confirm_email_verification(body: s.EmailVerificationConfirmIn, request: Request,
+                                db: Session = Depends(get_db)):
+    key = _client_key(request, "email-verification-confirm")
+    if email_verification_confirm_limiter.is_blocked(key):
+        raise HTTPException(429, "Too many verification attempts. Try again later.")
+    email_verification_confirm_limiter.record_attempt(key)
     token = db.scalar(select(EmailVerificationToken).where(
         EmailVerificationToken.token_digest == sessions.digest(body.token)
     ).with_for_update())
@@ -227,7 +237,11 @@ def confirm_email_verification(body: s.EmailVerificationConfirmIn, db: Session =
         raise HTTPException(400, "This verification link is invalid or has expired.")
 
     db.execute(delete(EmailVerificationToken).where(EmailVerificationToken.user_id == account.id))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "That email address is already in use.")
     return {"detail": "Your email address has been verified."}
 
 
