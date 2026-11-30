@@ -24,6 +24,9 @@ API integration tests and Alembic schema parity on pushes and pull requests.
 A green CI run verifies the automated test suite only. It is not a penetration test, load test,
 or confirmation that your Render environment is configured correctly.
 
+See [`docs/SECURITY.md`](docs/SECURITY.md) for the implemented controls, known security boundaries,
+and the checklist that must be completed before public production use.
+
 ## Run locally
 
 ```bash
