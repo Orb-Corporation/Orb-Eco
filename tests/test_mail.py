@@ -60,9 +60,8 @@ def test_smtp_starttls_recovery_email_has_real_line_breaks():
         smtp = smtp_factory.return_value.__enter__.return_value
         SmtpMailer(settings).send_recovery("user@example.org", "https://eco.example.org/reset")
         content = smtp.send_message.call_args.args[0].get_content()
-        assert "\\\\n" not in content
-        assert "\\n\\n" in content
-
+        assert "\\n" not in content
+        assert "\n\n" in content
 
 def test_smtp_credentials_must_be_configured_as_a_pair():
     import pytest
