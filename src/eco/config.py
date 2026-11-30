@@ -72,7 +72,8 @@ class Settings(BaseSettings):
         except ValueError as exc:
             raise ValueError("ECO_BASE_URL must be a valid http(s) URL.") from exc
         if (parsed.scheme.lower() not in {"http", "https"} or not hostname
-                or parsed.username is not None or parsed.password is not None):
+                or parsed.username is not None or parsed.password is not None
+                or parsed.query or parsed.fragment):
             raise ValueError("ECO_BASE_URL must be a valid http(s) URL without embedded credentials.")
         return value
 
