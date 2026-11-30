@@ -28,6 +28,14 @@ class IntegrationAdapter(Protocol):
         """(is_healthy, human-readable status)."""
 
 
+@runtime_checkable
+class UpdatableIntegrationAdapter(IntegrationAdapter, Protocol):
+    """Optional extension for adapters that implement real version updates."""
+
+    def on_update(self, user_id: int, old_version: str | None, new_version: str) -> None:
+        """Upgrade one user's provisioned app from old_version to new_version."""
+
+
 _adapters: dict[str, IntegrationAdapter] = {}
 
 
