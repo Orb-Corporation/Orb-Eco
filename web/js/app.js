@@ -7,7 +7,7 @@ import { storeList, storeDetail } from "./views/store.js";
 import { workspace, applications, settings } from "./views/workspace.js";
 import { surprise } from "./views/surprise.js";
 
-const NAV = [["", "Home"], ["store", "Store"], ["workspace", "Workspace"], ["applications", "Applications"], ["settings", "Settings"]];
+const NAV = [["", "Home"], ["store", "Store"], ["workspace", "Workspace"], ["applications", "Apps"], ["settings", "Settings"]];
 const PRIVATE = new Set(["workspace", "applications", "settings"]);
 
 const routes = [
@@ -35,8 +35,13 @@ function shell(content, path) {
       } }, "Sign out")
     : h("a", { class: "btn small", href: "#/login" }, "Sign in");
   return h("div", { class: "shell" },
-    h("header", { class: "topbar" }, h("a", { class: "brand", href: "#/" }, h("span", { class: "brand-dot", "aria-hidden": "true" }), "Eco"),
-      nav, h("a", { class: "btn orb small", href: "#/surprise" }, "Surprise me"), account),
+    h("header", { class: "topbar" },
+      h("a", { class: "brand", href: "#/", "aria-label": "Orb Eco home" },
+        h("img", { class: "brand-icon", src: "/favicon.svg", alt: "" }),
+        h("span", null, "Orb Eco")),
+      nav,
+      h("a", { class: "btn orb small", href: "#/surprise" }, "Discover apps"),
+      account),
     h("main", { id: "main", tabindex: "-1" }, content));
 }
 
@@ -55,7 +60,12 @@ async function render() {
     if (e.status === 401) state.user = null;
   }
   root.replaceChildren(shell(content, path));
-  document.title = "Orb Eco";
+  document.title = path.startsWith("store") ? "Store · Orb Eco" :
+    path === "workspace" ? "Workspace · Orb Eco" :
+    path === "applications" ? "Applications · Orb Eco" :
+    path === "settings" ? "Settings · Orb Eco" :
+    path === "login" ? "Sign in · Orb Eco" :
+    path === "register" ? "Create an Eco ID · Orb Eco" : "Orb Eco — One ecosystem";
   document.getElementById("main").focus({ preventScroll: true });
 }
 
