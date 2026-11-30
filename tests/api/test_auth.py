@@ -294,3 +294,54 @@ def test_registration_verification_link_is_replaced_when_resend_is_requested(cli
     assert client.post("/api/auth/email-verification/confirm", json={"token": first_token}).status_code == 400
     assert client.post("/api/auth/email-verification/confirm", json={"token": second_token}).status_code == 200
 
+
+
+def test_user_can_list_and_revoke_one_of_their_sessions(client, user):
+    first_token = user["token"]
+    second_token = client.post("/api/auth/login", json={
+        "identifier": "ada", "password": PASSWORD
+    }).json()["token"]
+
+    headers = {"Authorization": f"Bearer {first_token}"}
+    listed = client.get("/api/me/sessions", headers=headers)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 2
+    current = next(item for item in listed.json() if item["current"])
+    other = next(item for item in listed.json() if not item["current"])
+    assert current["user_agent"] is not None
+
+    revoked = client.delete(f"/api/me/sessions/{other['id']}", headers=headers)
+    assert revoked.status_code == 204
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {second_token}"}).status_code == 401
+    remaining = client.get("/api/me/sessions", headers=headers)
+    assert [item["id"] for item in remaining.json()] == [current["id"]]
+
+
+def test_user_can_revoke_all_other_sessions_without_signing_out_current_device(client, user):
+    first_token = user["token"]
+    second_token = client.post("/api/auth/login", json={
+        "identifier": "ada", "password": PASSWORD
+    }).json()["token"]
+    headers = {"Authorization": f"Bearer {first_token}"}
+
+    response = client.post("/api/me/sessions/revoke-others", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["revoked"] == 1
+    assert client.get("/api/me", headers=headers).status_code == 200
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {second_token}"}).status_code == 401
+
+
+def test_user_cannot_revoke_another_accounts_session(client, make_user, user):
+    first_token = user["token"]
+    second_user = make_user(username="grace")
+    second_token = second_user["token"]
+    headers = {"Authorization": f"Bearer {first_token}"}
+
+    second_sessions = client.get(
+        "/api/me/sessions", headers={"Authorization": f"Bearer {second_token}"}
+    ).json()
+    other_session_id = second_sessions[0]["id"]
+
+    response = client.delete(f"/api/me/sessions/{other_session_id}", headers=headers)
+    assert response.status_code == 404
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {second_token}"}).status_code == 200

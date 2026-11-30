@@ -127,7 +127,9 @@ export async function applications({ render }) {
 }
 
 export async function settings({ render, navigate }) {
-  const [targets, prefs] = await Promise.all([get("/infra/targets"), get("/workspace/preferences")]);
+  const [targets, prefs, sessions] = await Promise.all([
+    get("/infra/targets"), get("/workspace/preferences"), get("/me/sessions")
+  ]);
   const run = (fn, msg) => async (e) => {
     e && e.preventDefault();
     try { await fn(); if (msg) toast(msg); render(); } catch (err) { toast(err.message, "error"); }
@@ -175,6 +177,38 @@ export async function settings({ render, navigate }) {
       } }, "Resend verification email")
     : null;
 
+  const sessionList = sessions.length
+    ? h("div", { class: "list" }, ...sessions.map((session) => {
+        const device = session.current ? "This device" : (session.user_agent || "Unknown device");
+        const created = new Date(session.created_at).toLocaleString();
+        const lastSeen = new Date(session.last_seen_at).toLocaleString();
+        return h("div", { class: "card stack" },
+          h("div", { class: "row between" },
+            h("strong", null, device),
+            session.current ? h("span", { class: "badge" }, "Current session") : null),
+          h("p", { class: "muted" }, `Signed in: ${created} · Last active: ${lastSeen}`),
+          !session.current
+            ? h("button", { class: "btn small danger", type: "button", onclick: async () => {
+                try {
+                  await del(`/me/sessions/${session.id}`);
+                  toast("That device has been signed out.");
+                  render();
+                } catch (error) { toast(error.message, "error"); }
+              } }, "Sign out this device")
+            : null);
+      }))
+    : h("p", { class: "muted" }, "No active sessions were found.");
+
+  const revokeOthers = sessions.some((session) => !session.current)
+    ? h("button", { class: "btn small danger", type: "button", onclick: async () => {
+        try {
+          const result = await post("/me/sessions/revoke-others");
+          toast(`${result.revoked} other session(s) signed out.`);
+          render();
+        } catch (error) { toast(error.message, "error"); }
+      } }, "Sign out all other devices")
+    : null;
+
   const password = h("form", { class: "form" },
     h("div", null, h("label", { for: "pw-c" }, "Current password"), input("pw-c", { type: "password", autocomplete: "current-password" })),
     h("div", null, h("label", { for: "pw-n" }, "New password"), input("pw-n", { type: "password", autocomplete: "new-password", minlength: 10 })),
@@ -205,6 +239,7 @@ export async function settings({ render, navigate }) {
     h("h2", null, "Profile"), profile,
     h("h2", null, "Email address"), emailForm, resendVerification,
     h("h2", null, "Password"), password,
+    h("h2", null, "Active sessions"), sessionList, revokeOthers,
     h("h2", null, "Appearance"), h("div", { class: "form" }, h("label", { for: "th" }, "Theme"), theme),
     h("h2", null, "Your own infrastructure"),
     h("p", { class: "muted" }, "Saved servers are configuration only. Eco does not deploy to them or send your data to them yet, and Orb-hosted services do not exist yet."),
