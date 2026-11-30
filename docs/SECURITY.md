@@ -31,7 +31,7 @@ This document describes the security controls that exist in the current Orb Eco 
 ### Operational controls
 
 - Production startup requires HTTPS, Secure cookies, and PostgreSQL with the psycopg driver. SQLite is only for development and tests.
-- SMTP delivery for verification and recovery uses certificate-verified TLS. Production must configure a working SMTP provider.
+- SMTP delivery for verification and recovery uses certificate-verified TLS, supporting both STARTTLS and implicit TLS. Production must configure a working SMTP provider and supply SMTP credentials as a pair.
 - The CI workflow compiles Python, syntax-checks browser JavaScript, and runs unit, API, and migration tests.
 
 ## Important limitations — not production guarantees
@@ -51,7 +51,7 @@ This document describes the security controls that exist in the current Orb Eco 
 
 - [ ] Attach a managed PostgreSQL database; use its private/internal connection URL as `ECO_DATABASE_URL`.
 - [ ] Set `ECO_ENVIRONMENT=production`, `ECO_SECURE_COOKIES=true`, and `ECO_BASE_URL=https://<your-domain>`.
-- [ ] Configure SMTP host, port, credentials, sender, and TLS-compatible delivery; test both a real email-verification message and a password-recovery message.
+- [ ] Configure SMTP host, port, credentials, sender, and the correct STARTTLS/implicit-TLS mode; test both a real email-verification message and a password-recovery message.
 - [ ] Configure trusted proxy forwarding and a shared rate limiter before using multiple workers or instances.
 - [ ] Configure database backups/PITR and perform a restore drill.
 - [ ] Set up uptime/health monitoring for `/api/health/ready` and review server logs for secrets or personal data.

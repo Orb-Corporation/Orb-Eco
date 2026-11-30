@@ -116,7 +116,7 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     validate_production_settings(settings)
     if settings.is_production and not settings.smtp_host:
-        log.warning("SMTP is not configured; password recovery emails cannot be delivered.")
+        log.warning("SMTP is not configured; email verification and password recovery messages cannot be delivered.")
     if not settings.web_dir.is_dir():
         raise RuntimeError(f"Web directory does not exist: {settings.web_dir}")
     with get_sessionmaker()() as db:

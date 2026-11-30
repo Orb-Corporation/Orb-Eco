@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,12 +29,29 @@ class Settings(BaseSettings):
     catalog_dir: Path = ROOT / "catalog"
     web_dir: Path = ROOT / "web"
 
-    # Optional SMTP for password recovery mail. Eco ID is not an email provider.
+    # SMTP is used for account verification and password recovery.
     smtp_host: str | None = None
-    smtp_port: int = 587
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_use_ssl: bool = False  # implicit TLS (typically port 465); otherwise STARTTLS (typically 587)
     smtp_user: str | None = None
     smtp_password: str | None = None
     smtp_from: str = "no-reply@localhost"
+
+    @field_validator("smtp_host", "smtp_user", "smtp_password")
+    @classmethod
+    def normalize_optional_smtp_values(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+    @model_validator(mode="after")
+    def validate_smtp_credentials(self):
+        if bool(self.smtp_user) != bool(self.smtp_password):
+            raise ValueError("ECO_SMTP_USER and ECO_SMTP_PASSWORD must be configured together.")
+        if self.smtp_user and not self.smtp_host:
+            raise ValueError("ECO_SMTP_HOST is required when SMTP credentials are configured.")
+        return self
 
     @field_validator("environment")
     @classmethod
