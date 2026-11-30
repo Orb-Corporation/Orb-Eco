@@ -32,11 +32,13 @@ def integration_status(db: Session) -> list[dict]:
     """Honest status per integrated catalog entry: is an adapter actually registered?"""
     rows = db.scalars(select(AppRow).where(AppRow.published.is_(True),
                                            AppRow.availability.in_([Availability.INTEGRATED.value,
-                                                                    Availability.LISTED_ONLY.value,
-                                                                    ]), AppRow.source == "orb_official")).all()
+                                                                    Availability.LISTED_ONLY.value]),
+                                           AppRow.source == "orb_official")).all()
     status = []
     for row in rows:
-        adapter = registry.get(row.id)
+        # A listed-only catalog entry is not an integration, even if an adapter
+        # was accidentally registered before its manifest was reviewed.
+        adapter = registry.get(row.id) if row.availability == Availability.INTEGRATED.value else None
         if adapter is not None:
             try:
                 result = adapter.health()
