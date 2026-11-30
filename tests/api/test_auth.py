@@ -65,3 +65,37 @@ def test_delete_account(client, user):
     assert client.request("DELETE", "/api/me", json={"password": "wrong wrong wrong"}).status_code == 403
     assert client.request("DELETE", "/api/me", json={"password": PASSWORD}).status_code == 204
     assert client.get("/api/me").status_code == 401
+
+
+
+def test_registration_is_rate_limited(client, user):
+    for _ in range(10):
+        assert client.post("/api/auth/register", json={
+            "username": "ada", "email": "ada@example.org", "password": PASSWORD
+        }).status_code == 409
+    assert client.post("/api/auth/register", json={
+        "username": "newuser", "email": "new@example.org", "password": PASSWORD
+    }).status_code == 429
+
+
+def test_recovery_requests_are_rate_limited_without_account_enumeration(client, user):
+    responses = [
+        client.post("/api/auth/recovery/request", json={"identifier": "not-a-user"})
+        for _ in range(6)
+    ]
+    assert all(r.status_code == 202 for r in responses)
+    assert len({r.json()["detail"] for r in responses}) == 1
+
+
+def test_profile_rejects_blank_name_and_normalizes_spacing(client, user):
+    assert client.patch("/api/me", json={"display_name": "   "}).status_code == 422
+    response = client.patch("/api/me", json={"display_name": "  Ada   Lovelace  "})
+    assert response.status_code == 200
+    assert response.json()["display_name"] == "Ada Lovelace"
+
+
+def test_readiness_endpoint_checks_database(client):
+    response = client.get("/api/health/ready")
+    assert response.status_code == 200
+    assert response.json()["database"] == "ok"
+    assert response.headers["x-frame-options"] == "DENY"
