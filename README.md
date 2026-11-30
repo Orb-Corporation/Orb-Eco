@@ -71,7 +71,7 @@ web/                   responsive web client
 
 ## Security notes
 
-- scrypt password hashes; only SHA-256 digests of session and recovery tokens are stored.
+- scrypt password hashes; only SHA-256 digests of session, recovery and email-verification tokens are stored.
 - HttpOnly, SameSite=Strict session cookie; the browser receives no raw bearer token. State-changing requests need `X-Eco-Client` for cookie sessions or a Bearer token for non-browser clients.
 - Login, registration, recovery, recovery-confirm and email-verification attempts are rate limited in memory per process. Add a shared proxy/Redis limiter for multi-worker or horizontally scaled deployments.
 - Email addresses use a single-use, 24-hour verification link. Email changes keep the old address active until the new address is verified. Password recovery is sent only to verified email addresses; recovery tokens expire in 30 minutes and links use the URL fragment.
