@@ -22,7 +22,7 @@ This document describes the security controls that exist in the current Orb Eco 
 ### Catalog and extensions
 
 - Application manifests validate identifiers, text lengths, tags, permissions, dependencies, and URLs. The catalog rejects unknown dependencies and dependency cycles.
-- Community submissions are limited to five pending submissions per account, cannot self-verify, and are only published after administrator review. Unknown manifest fields are discarded.
+- Community submissions are limited to ten attempts per account per hour and five pending submissions per account, cannot self-verify, and are only published after administrator review. Unknown manifest fields are discarded.
 - External applications are links only. Eco does not claim to install or detect them.
 - Integrated applications require an adapter. Adapter launch routes are constrained to local Eco routes; adapter exceptions are logged and returned as sanitized errors.
 - Saved permission scopes are checked against the scopes declared by the manifest.
