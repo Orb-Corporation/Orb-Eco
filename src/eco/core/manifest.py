@@ -99,12 +99,12 @@ class AppManifest:
 
         try:
             source = Source(data.get("source"))
-        except ValueError:
+        except (TypeError, ValueError):
             errors.append(f"'source' must be one of {[s.value for s in Source]}")
             source = Source.COMMUNITY
         try:
             availability = Availability(data.get("availability"))
-        except ValueError:
+        except (TypeError, ValueError):
             errors.append(f"'availability' must be one of {[a.value for a in Availability]}")
             availability = Availability.LISTED_ONLY
 
@@ -128,7 +128,7 @@ class AppManifest:
                     parsed = urlsplit(url)
                     hostname = parsed.hostname
                     parsed.port  # Accessing port validates its numeric range.
-                except ValueError:
+                except (TypeError, ValueError):
                     errors.append(f"'{key}' must be a valid http(s) URL")
                     continue
                 if (parsed.scheme.lower() not in ("https", "http") or not hostname
