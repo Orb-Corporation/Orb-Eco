@@ -40,6 +40,12 @@ class RecommendTests(unittest.TestCase):
         self.assertGreater(office.score, planner.score)
         self.assertEqual(self.ids(pkg)[0] in ("office", "future"), True)
 
+    def test_unrelated_incompatible_apps_are_not_reported_as_skipped(self):
+        unrelated = app(id="unrelated-future", name="Future CAD",
+                        audiences=["construction"], min_eco_api=99)
+        pkg = recommend(self.catalog + [unrelated], "education")
+        self.assertNotIn("unrelated-future", pkg.skipped_incompatible)
+
     def test_listed_only_is_not_actionable(self):
         pkg = recommend(self.catalog, "education", ("documents",))
         item = next(i for i in pkg.items if i.app.id == "future")
