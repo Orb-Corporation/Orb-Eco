@@ -97,11 +97,13 @@ button { color: inherit; }
   gap: .65rem;
   color: var(--ink);
   text-decoration: none;
-  font-weight: 760;
   font-size: 1.08rem;
-  letter-spacing: -.04em;
+  letter-spacing: -.045em;
 }
-.brand-icon { width: 30px; height: 30px; display: block; }
+.brand-icon { width: 32px; height: 32px; display: block; }
+.brand-word { display: inline-flex; align-items: baseline; gap: .32rem; }
+.brand-orb { font-weight: 820; }
+.brand-eco { font-weight: 480; color: var(--muted); }
 .nav { display: flex; align-items: center; gap: .25rem; flex: 1; }
 .nav a {
   position: relative;
@@ -230,34 +232,13 @@ textarea { min-height: 10rem; font-family: ui-monospace, SFMono-Regular, Menlo, 
 .hero h1 { max-width: 620px; font-size: clamp(2rem, 5vw, 3.35rem); }
 .hero p { max-width: 58ch; color: var(--muted); font-size: 1rem; }
 .orb-mark {
-  position: relative;
+  display: block;
   flex: none;
-  width: 84px;
-  height: 84px;
-  border-radius: 25px;
-  background: var(--inverse);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, .14);
-}
-.orb-mark::before {
-  content: "";
-  position: absolute;
-  width: 42px;
-  height: 42px;
-  left: 21px;
-  top: 21px;
-  border: 2px solid var(--inverse-ink);
-  border-radius: 50%;
-}
-.orb-mark::after {
-  content: "";
-  position: absolute;
-  width: 13px;
-  height: 13px;
-  top: 14px;
-  right: 14px;
-  border-radius: 50%;
-  background: var(--inverse-ink);
-  box-shadow: -38px 39px 0 -3px var(--inverse-ink);
+  width: 88px;
+  height: 88px;
+  border-radius: 22px;
+  object-fit: contain;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, .16);
 }
 .chips { display: flex; flex-wrap: wrap; gap: .55rem; }
 .chip {
@@ -314,9 +295,7 @@ th { color: var(--muted); font-size: .76rem; font-weight: 700; text-transform: u
   .topbar > .btn { min-height: 34px; padding: .35rem .6rem; }
   .hero { min-height: 0; padding: 1.35rem; gap: 1rem; border-radius: 17px; align-items: flex-start; }
   .hero::after { width: 240px; height: 240px; right: -130px; top: -130px; }
-  .orb-mark { width: 54px; height: 54px; border-radius: 16px; }
-  .orb-mark::before { width: 28px; height: 28px; left: 13px; top: 13px; }
-  .orb-mark::after { width: 9px; height: 9px; top: 9px; right: 9px; box-shadow: -24px 25px 0 -2px var(--inverse-ink); }
+  .orb-mark { width: 58px; height: 58px; border-radius: 16px; }
   .filters { grid-template-columns: 1fr; }
   #toasts { right: 1rem; bottom: calc(4.5rem + env(safe-area-inset-bottom)); left: 1rem; }
   .form { max-width: none; }
