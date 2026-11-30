@@ -204,6 +204,28 @@ class RecommendIn(BaseModel):
     audience: str = Field(min_length=1, max_length=64)
     needs: list[str] = Field(default_factory=list, max_length=20)
 
+    @field_validator("audience")
+    @classmethod
+    def _audience(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("Audience cannot be empty.")
+        return value
+
+    @field_validator("needs")
+    @classmethod
+    def _needs(cls, values: list[str]) -> list[str]:
+        normalized = []
+        for value in values:
+            value = value.strip().lower()
+            if not value:
+                raise ValueError("Needs cannot contain empty values.")
+            if len(value) > 64:
+                raise ValueError("Each need must be at most 64 characters.")
+            if value not in normalized:
+                normalized.append(value)
+        return normalized
+
 
 class RecommendedItem(BaseModel):
     app: AppOut
