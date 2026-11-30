@@ -37,7 +37,12 @@ def upgrade() -> None:
         sa.Column("token_digest", sa.String(64), nullable=False),
         sa.Column("expires_at", TS, nullable=False),
         sa.Column("created_at", TS, nullable=False),
-        sa.UniqueConstraint("user_id", name="uq_email_verification_tokens_user"),
+    )
+    op.create_index(
+        "ix_email_verification_tokens_user_id",
+        "email_verification_tokens",
+        ["user_id"],
+        unique=True,
     )
     op.create_index(
         "ix_email_verification_tokens_token_digest",
@@ -49,6 +54,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index("ix_email_verification_tokens_token_digest", table_name="email_verification_tokens")
+    op.drop_index("ix_email_verification_tokens_user_id", table_name="email_verification_tokens")
     op.drop_table("email_verification_tokens")
     op.drop_index("ix_users_pending_email", table_name="users")
     op.drop_column("users", "pending_email")
