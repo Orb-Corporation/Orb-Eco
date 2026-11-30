@@ -43,9 +43,6 @@ def recommend(catalog: list[AppManifest], audience: str, needs: tuple[str, ...] 
 
     scored: list[Item] = []
     for app in catalog:
-        if app.min_eco_api > ECO_API_VERSION:
-            package.skipped_incompatible.append(app.id)
-            continue
         reasons: list[str] = []
         score = 0
         if audience in app.audiences:
@@ -56,6 +53,9 @@ def recommend(catalog: list[AppManifest], audience: str, needs: tuple[str, ...] 
                 score += 2
                 reasons.append(f"Covers {need}")
         if score == 0:
+            continue
+        if app.min_eco_api > ECO_API_VERSION:
+            package.skipped_incompatible.append(app.id)
             continue
         if app.verified:
             score += 1
