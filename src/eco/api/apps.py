@@ -9,6 +9,7 @@ from eco.api import schemas as s
 from eco.api.common import get_published_app, rating_map, to_app_out
 from eco.api.deps import current_user
 from eco.core.manifest import Availability
+from eco.integrations import registry
 from eco.db import get_db
 from eco.models import AppGrant, AppRow, User, UserApp
 from eco.security import scopes as scope_rules
@@ -37,10 +38,12 @@ def installed_view(db: Session, user_id: int, pairs: list[tuple[UserApp, AppRow]
     out = []
     for record, app in pairs:
         integrated = record.state == "enabled"
+        adapter = registry.get(app.id) if integrated else None
+        update_supported = adapter is not None and callable(getattr(adapter, "on_update", None))
         out.append(s.InstalledApp(
             app=to_app_out(app, ratings, states), state=record.state,
             installed_version=record.installed_version,
-            update_available=integrated and record.installed_version != app.version,
+            update_available=integrated and update_supported and record.installed_version != app.version,
             favorite=record.favorite, position=record.position, last_opened_at=record.last_opened_at,
             granted_scopes=sorted(grants.get(app.id, []))))
     return out
@@ -99,6 +102,8 @@ def update(app_id: str, user: User = Depends(current_user), db: Session = Depend
 def set_grants(app_id: str, body: s.GrantsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Replace the scopes this user grants to one app. Only declared scopes are accepted."""
     app = get_published_app(db, app_id)
+    if app.availability != Availability.INTEGRATED.value:
+        raise HTTPException(409, "Permissions can only be granted to integrated applications.")
     if db.get(UserApp, (user.id, app_id)) is None:
         raise HTTPException(409, "Add the application to your workspace first.")
     requested = {x.strip().lower() for x in body.scopes}
