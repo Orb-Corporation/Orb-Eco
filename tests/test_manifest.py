@@ -41,6 +41,18 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ManifestError):
             AppManifest.from_dict(valid(permissions=["everything"]))
 
+    def test_blank_required_text_is_rejected(self):
+        with self.assertRaises(ManifestError):
+            AppManifest.from_dict(valid(name="   "))
+
+    def test_url_with_embedded_credentials_is_rejected(self):
+        with self.assertRaises(ManifestError):
+            AppManifest.from_dict(valid(website_url="https://user:pass@example.org/"))
+
+    def test_blank_tag_is_rejected(self):
+        with self.assertRaises(ManifestError):
+            AppManifest.from_dict(valid(categories=["   "]))
+
     def test_self_dependency_rejected(self):
         with self.assertRaises(ManifestError):
             AppManifest.from_dict(valid(dependencies=["libreoffice"]))
