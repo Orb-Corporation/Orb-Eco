@@ -1,11 +1,11 @@
 """Catalog persistence: sync manifests into the database and read them back."""
 from __future__ import annotations
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from eco.core.manifest import AppManifest, Availability, Source
-from eco.models import AppRow, AppTag
+from eco.models import AppRow, AppTag, UserApp
 
 TAG_KINDS = (("category", "categories"), ("audience", "audiences"), ("capability", "capabilities"))
 
@@ -33,11 +33,31 @@ def sync_catalog(db: Session, manifests: list[AppManifest]) -> int:
     """Upsert file-based (non-community) manifests. Community apps arrive only
     through reviewed submissions, never through this file sync."""
     count = 0
+    managed_ids: set[str] = set()
     for m in manifests:
         if m.source is Source.COMMUNITY:
             continue
         upsert_manifest(db, m)
+        managed_ids.add(m.id)
         count += 1
+
+    # Remove obsolete file-managed catalog records instead of leaving stale
+    # applications visible forever. Keep an unpublished tombstone only when
+    # users still have the app in their workspace, so they can remove it.
+    managed_rows = db.scalars(select(AppRow).where(
+        AppRow.source.in_([Source.ORB_OFFICIAL.value, Source.EXTERNAL.value])
+    )).all()
+    for row in managed_rows:
+        if row.id in managed_ids:
+            continue
+        has_users = db.scalar(select(UserApp.user_id).where(
+            UserApp.app_id == row.id
+        ).limit(1))
+        if has_users is not None:
+            row.published = False
+        else:
+            db.delete(row)
+
     db.commit()
     return count
 
