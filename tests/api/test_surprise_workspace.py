@@ -40,6 +40,31 @@ def test_infra_targets_need_https_and_are_private(client, user, make_user):
     assert client.request("DELETE", f"/api/infra/targets/{t['id']}").status_code == 404
 
 
+def test_submission_queue_has_size_and_pending_count_limits(client, user):
+    oversized = {
+        "manifest": {
+            "id": "large-app", "name": "Large App", "version": "1.0",
+            "availability": "external", "summary": "s", "publisher": "Ada",
+            "launch_url": "https://example.org/", "extra": "x" * (65 * 1024)
+        }
+    }
+    assert client.post("/api/submissions", json=oversized).status_code == 413
+
+    for index in range(5):
+        manifest = {
+            "id": f"pending-{index}", "name": f"Pending {index}", "version": "1.0",
+            "availability": "external", "summary": "s", "publisher": "Ada",
+            "launch_url": "https://example.org/"
+        }
+        assert client.post("/api/submissions", json={"manifest": manifest}).status_code == 201
+    sixth = {
+        "id": "pending-sixth", "name": "Pending sixth", "version": "1.0",
+        "availability": "external", "summary": "s", "publisher": "Ada",
+        "launch_url": "https://example.org/"
+    }
+    assert client.post("/api/submissions", json={"manifest": sixth}).status_code == 429
+
+
 def test_submission_review_flow(client, user, make_user):
     manifest = dict(id="my-tool", name="My Tool", version="1.0", availability="external", summary="s",
                     publisher="Ada", launch_url="https://example.org/", verified=True,
