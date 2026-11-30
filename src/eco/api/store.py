@@ -127,6 +127,7 @@ def submit(body: s.SubmissionIn, user: User = Depends(current_user), db: Session
     payload_size = len(json.dumps(body.manifest, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
     if payload_size > MAX_SUBMISSION_BYTES:
         raise HTTPException(413, "Application manifests must be 64 KiB or smaller.")
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
     pending_count = db.scalar(select(func.count()).select_from(Submission).where(
         Submission.user_id == user.id, Submission.status == "pending")) or 0
     if pending_count >= MAX_PENDING_SUBMISSIONS_PER_USER:
