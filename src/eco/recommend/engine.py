@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from eco.core.manifest import AppManifest, Availability
+from eco.integrations import registry
 
 ECO_API_VERSION = 1
 MAX_RECOMMENDATION_ITEMS = 200
@@ -61,7 +62,8 @@ def recommend(catalog: list[AppManifest], audience: str, needs: tuple[str, ...] 
             score += 1
         scored.append(Item(
             app, score, tuple(reasons),
-            actionable=app.availability is not Availability.LISTED_ONLY,
+            actionable=(app.availability is not Availability.LISTED_ONLY
+                        and (app.availability is not Availability.INTEGRATED or registry.get(app.id) is not None)),
         ))
 
     # Deterministic ranking: score descending, then name and ID ascending.
@@ -119,7 +121,8 @@ def recommend(catalog: list[AppManifest], audience: str, needs: tuple[str, ...] 
                         continue
                     items_by_id[dep_id] = Item(
                         dep, 0, (f"Required by {parent.name}",),
-                        actionable=dep.availability is not Availability.LISTED_ONLY,
+                        actionable=(dep.availability is not Availability.LISTED_ONLY
+                                    and (dep.availability is not Availability.INTEGRATED or registry.get(dep.id) is not None)),
                     )
                     extra_order.append(dep_id)
 
