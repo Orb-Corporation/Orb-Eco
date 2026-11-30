@@ -65,3 +65,5 @@ def test_submission_review_flow(client, user, make_user):
     assert ok.status_code == 200
     detail = client.get("/api/store/apps/my-tool").json()
     assert detail["source"] == "community" and detail["verified"] is False
+    assert client.get("/api/admin/submissions").json() == []
+    assert client.post(f"/api/admin/submissions/{r.json()['id']}/review", json={"decision": "reject"}).status_code == 404
