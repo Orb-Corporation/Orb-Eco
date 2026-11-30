@@ -32,7 +32,7 @@ export async function login({ navigate }) {
 export async function register({ navigate }) {
   const card = authForm("Create your Eco ID", [
     field("Username", input("username", "text", { autocomplete: "username", minlength: 3, maxlength: 32 }), "rg-u"),
-    field("Email (for password recovery only)", input("email", "email", { autocomplete: "email" }), "rg-e"),
+    field("Email address (for account verification and recovery)", input("email", "email", { autocomplete: "email" }), "rg-e"),
     field("Display name (optional)", h("input", { name: "display_name", maxlength: 64 }), "rg-d"),
     field("Password (10 characters or more)", input("password", "password", { autocomplete: "new-password", minlength: 10 }), "rg-p"),
   ], "Create Eco ID", async (data) => {
