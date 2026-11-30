@@ -12,12 +12,13 @@ function appCard(app) {
 
 export async function storeList({ query }) {
   const filters = { q: query.get("q") || "", source: query.get("source") || "", availability: query.get("availability") || "",
-    category: query.get("category") || "", audience: query.get("audience") || "" };
+    category: query.get("category") || "", audience: query.get("audience") || "",
+    capability: query.get("capability") || "" };
   const facets = await get("/store/facets");
   const results = h("div", { class: "grid" });
   const status = h("p", { class: "muted", "aria-live": "polite" });
   const more = h("button", { class: "btn", hidden: true }, "Show more");
-  let offset = 0, timer = null;
+  let offset = 0, timer = null, requestVersion = 0;
 
   const select = (name, label, options) => {
     const el = h("select", { name, "aria-label": label },
@@ -29,16 +30,24 @@ export async function storeList({ query }) {
   search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { filters.q = search.value; load(true); }, 250); });
 
   async function load(reset) {
+    const version = ++requestVersion;
     if (reset) { offset = 0; results.replaceChildren(); }
-    const params = new URLSearchParams({ limit: "24", offset: String(offset) });
+    const pageOffset = offset;
+    const params = new URLSearchParams({ limit: "24", offset: String(pageOffset) });
     for (const [k, v] of Object.entries(filters)) if (v) params.set(k, v);
+    more.disabled = true;
     try {
       const page = await get(`/store/apps?${params}`);
+      if (version !== requestVersion) return;
       page.items.forEach((a) => results.append(appCard(a)));
-      offset += page.items.length;
+      offset = pageOffset + page.items.length;
       more.hidden = offset >= page.total;
       status.textContent = page.total ? `${page.total} application${page.total === 1 ? "" : "s"}` : "No applications match these filters.";
-    } catch (e) { status.textContent = e.message; }
+    } catch (e) {
+      if (version === requestVersion) status.textContent = e.message;
+    } finally {
+      if (version === requestVersion) more.disabled = false;
+    }
   }
   more.addEventListener("click", () => load(false));
   load(true);
@@ -47,7 +56,9 @@ export async function storeList({ query }) {
     h("div", { class: "filters" }, search,
       select("source", "Any source", Object.keys(facets.sources).map((k) => [k, SOURCE[k] || k])),
       select("availability", "Any availability", Object.keys(facets.availability).map((k) => [k, AVAILABILITY[k] || k])),
-      select("category", "Any category", Object.keys(facets.categories).map((k) => [k, k]))),
+      select("category", "Any category", Object.keys(facets.categories).map((k) => [k, k])),
+      select("audience", "Any audience", Object.keys(facets.audiences).map((k) => [k, k])),
+      select("capability", "Any capability", Object.keys(facets.capabilities).map((k) => [k, k]))),
     status, results, more);
 }
 
