@@ -148,6 +148,21 @@ main { width: 100%; max-width: 1160px; margin: 0 auto; padding: 3rem 1.5rem 6rem
 .btn.small { min-height: 34px; padding: .38rem .7rem; font-size: .82rem; border-radius: 8px; }
 .btn.orb { background: var(--inverse); border-color: var(--inverse); color: var(--inverse-ink); border-radius: 10px; }
 
+.verification-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .9rem;
+  flex-wrap: wrap;
+  padding: .7rem 1rem;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: .86rem;
+  text-align: center;
+}
+.verification-banner a { font-weight: 700; }
+
 .card {
   min-width: 0;
   padding: 1.25rem;

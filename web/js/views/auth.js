@@ -32,7 +32,7 @@ export async function login({ navigate }) {
 export async function register({ navigate }) {
   const card = authForm("Create your Eco ID", [
     field("Username", input("username", "text", { autocomplete: "username", minlength: 3, maxlength: 32 }), "rg-u"),
-    field("Email (for password recovery only)", input("email", "email", { autocomplete: "email" }), "rg-e"),
+    field("Email address (for account verification and recovery)", input("email", "email", { autocomplete: "email" }), "rg-e"),
     field("Display name (optional)", h("input", { name: "display_name", maxlength: 64 }), "rg-d"),
     field("Password (10 characters or more)", input("password", "password", { autocomplete: "new-password", minlength: 10 }), "rg-p"),
   ], "Create Eco ID", async (data) => {
@@ -40,7 +40,8 @@ export async function register({ navigate }) {
       username: data.get("username"), email: data.get("email"),
       display_name: data.get("display_name") || null, password: data.get("password") });
     state.user = result.user;
-    navigate("");
+    toast("Account created. Check your inbox to verify your email address.");
+    navigate("settings");
   });
   return h("div", { class: "stack" }, card, h("p", null, h("a", { href: "#/login" }, "I already have an Eco ID")));
 }
@@ -53,7 +54,7 @@ export async function recover() {
     toast(result.detail);
   });
   return h("div", { class: "stack" }, card, h("p", { class: "muted" },
-    "Eco ID is not an email provider. Recovery mail is only sent when the server administrator has configured SMTP."));
+    "Password recovery is available only for verified email addresses. The server must have SMTP configured to deliver recovery messages."));
 }
 
 export async function reset({ query, navigate }) {
@@ -66,4 +67,30 @@ export async function reset({ query, navigate }) {
     toast("Password updated. Sign in with your new password.");
     navigate("login");
   });
+}
+
+export async function verifyEmail({ query }) {
+  const token = query.get("token");
+  if (!token) return h("div", { class: "card stack" },
+    h("h1", null, "Email verification"),
+    h("p", { class: "error" }, "This verification link is incomplete."));
+  try {
+    const result = await post("/auth/email-verification/confirm", { token });
+    const matchesSignedInAccount = state.user
+      && (state.user.email === result.email || state.user.pending_email === result.email);
+    if (matchesSignedInAccount) {
+      try { state.user = await get("/me"); } catch { /* Session may have expired. */ }
+    }
+    return h("div", { class: "card stack" },
+      h("h1", null, "Email verified"),
+      h("p", null, result.detail),
+      matchesSignedInAccount
+        ? h("a", { class: "btn primary", href: "#/settings" }, "Return to settings")
+        : h("a", { class: "btn primary", href: "#/login" }, "Sign in"));
+  } catch (error) {
+    return h("div", { class: "card stack" },
+      h("h1", null, "Email verification"),
+      h("p", { class: "error", role: "alert" }, error.message),
+      h("a", { href: "#/login" }, "Sign in"));
+  }
 }

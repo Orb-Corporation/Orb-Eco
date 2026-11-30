@@ -60,17 +60,24 @@ class LoginIn(BaseModel):
 
 class ProfileIn(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=64)
-    email: str | None = None
 
     @field_validator("display_name")
     @classmethod
     def _dn(cls, v):
         return _display_name(v)
 
+class EmailChangeIn(BaseModel):
+    email: str
+    current_password: str = Field(min_length=1, max_length=256)
+
     @field_validator("email")
     @classmethod
-    def _e(cls, v):
-        return None if v is None else _email(v)
+    def _e(cls, v: str) -> str:
+        return _email(v)
+
+
+class EmailVerificationConfirmIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
 
 
 class PasswordChangeIn(BaseModel):
@@ -95,6 +102,8 @@ class UserOut(BaseModel):
     id: int
     username: str
     email: str
+    email_verified: bool
+    pending_email: str | None = None
     display_name: str
     is_admin: bool
     created_at: datetime

@@ -23,7 +23,8 @@ def client(tmp_path, monkeypatch):
         cached.cache_clear()
     registry.clear()
     for limiter in (auth.limiter, auth.login_ip_limiter, auth.registration_limiter, auth.recovery_limiter,
-                    auth.confirmation_limiter, store.submission_limiter):
+                    auth.confirmation_limiter, auth.email_verification_limiter,
+                    auth.email_verification_confirm_limiter, store.submission_limiter):
         limiter._failures.clear()
     from eco import models  # noqa: F401
     Base.metadata.create_all(get_engine())
@@ -46,4 +47,13 @@ def make_user(client):
 
 @pytest.fixture
 def user(client, make_user):
-    return make_user()
+    created = make_user()
+    from sqlalchemy import select
+    from eco.db import get_sessionmaker
+    from eco.models import User as UserModel
+
+    with get_sessionmaker()() as db:
+        account = db.scalar(select(UserModel).where(UserModel.username == "ada"))
+        account.email_verified = True
+        db.commit()
+    return created
