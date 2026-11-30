@@ -37,3 +37,46 @@ def test_base_url_must_be_a_valid_http_url_without_credentials():
         Settings(_env_file=None, base_url="https://user:pass@example.org")
     with pytest.raises(ValueError):
         Settings(_env_file=None, base_url="https://example.org/#fragment")
+
+
+def test_production_startup_rejects_ephemeral_sqlite():
+    import pytest
+    from eco.main import validate_production_settings
+
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        base_url="https://eco.example.org",
+        database_url="sqlite:///./eco.db",
+        secure_cookies=True,
+    )
+    with pytest.raises(RuntimeError, match="requires PostgreSQL"):
+        validate_production_settings(settings)
+
+
+def test_production_startup_accepts_secure_postgres_configuration():
+    from eco.main import validate_production_settings
+
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        base_url="https://eco.example.org",
+        database_url="postgresql+psycopg://eco:secret@db.example/eco",
+        secure_cookies=True,
+    )
+    assert validate_production_settings(settings) is None
+
+
+def test_production_startup_rejects_insecure_cookie_setting():
+    import pytest
+    from eco.main import validate_production_settings
+
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        base_url="https://eco.example.org",
+        database_url="postgresql+psycopg://eco:secret@db.example/eco",
+        secure_cookies=False,
+    )
+    with pytest.raises(RuntimeError, match="SECURE_COOKIES"):
+        validate_production_settings(settings)
