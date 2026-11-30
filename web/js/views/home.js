@@ -4,7 +4,7 @@ import { state } from "../state.js";
 
 function hero() {
   return h("section", { class: "hero" },
-    h("div", { class: "orb-mark", "aria-hidden": "true" }),
+    h("img", { class: "orb-mark", src: "/favicon.svg", alt: "", "aria-hidden": "true" }),
     h("div", null,
       h("p", { class: "muted" }, "THE ORB ECOSYSTEM"),
       h("h1", null, "Your applications. One ecosystem."),
