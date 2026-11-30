@@ -18,12 +18,12 @@ def client(tmp_path, monkeypatch):
     from eco.config import get_settings
     from eco.db import Base, get_engine, get_sessionmaker
     from eco.integrations import registry
-    from eco.api import auth
+    from eco.api import auth, store
     for cached in (get_settings, get_engine, get_sessionmaker):
         cached.cache_clear()
     registry.clear()
     for limiter in (auth.limiter, auth.login_ip_limiter, auth.registration_limiter, auth.recovery_limiter,
-                    auth.confirmation_limiter):
+                    auth.confirmation_limiter, store.submission_limiter):
         limiter._failures.clear()
     from eco import models  # noqa: F401
     Base.metadata.create_all(get_engine())
