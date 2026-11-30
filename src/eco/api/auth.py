@@ -47,6 +47,13 @@ def user_out(u: User) -> s.UserOut:
                      is_admin=u.is_admin, created_at=u.created_at)
 
 
+def auth_out(request: Request, user: User, raw_token: str) -> s.AuthOut:
+    # The web UI authenticates only through an HttpOnly cookie; do not expose
+    # an additional bearer credential to browser JavaScript.
+    browser_client = request.headers.get("x-eco-client", "").strip().lower() == "web"
+    return s.AuthOut(token=None if browser_client else raw_token, user=user_out(user))
+
+
 def _hash(password: str) -> str:
     try:
         return hash_password(password)
@@ -74,7 +81,7 @@ def register(body: s.RegisterIn, request: Request, response: Response, db: Sessi
         raise HTTPException(409, "That username or email is already in use.")
     raw = start_session(db, user, request)
     set_session_cookie(response, raw)
-    return s.AuthOut(token=raw, user=user_out(user))
+    return auth_out(request, user, raw)
 
 
 @router.post("/auth/login", response_model=s.AuthOut)
