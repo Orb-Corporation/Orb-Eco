@@ -49,6 +49,14 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ManifestError):
             AppManifest.from_dict(valid(website_url="https://user:pass@example.org/"))
 
+    def test_malformed_url_is_a_manifest_error(self):
+        with self.assertRaises(ManifestError):
+            AppManifest.from_dict(valid(website_url="http://[::1"))
+
+    def test_invalid_port_is_a_manifest_error(self):
+        with self.assertRaises(ManifestError):
+            AppManifest.from_dict(valid(website_url="https://example.org:99999"))
+
     def test_blank_tag_is_rejected(self):
         with self.assertRaises(ManifestError):
             AppManifest.from_dict(valid(categories=["   "]))
