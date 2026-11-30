@@ -13,11 +13,20 @@ from eco.api.deps import current_user, optional_user, require_admin
 from eco.core.manifest import AppManifest, ManifestError, Source
 from eco.db import get_db
 from eco.models import AppRow, AppTag, Review, Submission, User, UserApp, utcnow
-from eco.services.catalog import upsert_manifest
+from eco.services.catalog import row_to_manifest, upsert_manifest
+from eco.services.catalog_files import CatalogError, validate_manifest_graph
 
 router = APIRouter(prefix="/api", tags=["store"])
 MAX_PENDING_SUBMISSIONS_PER_USER = 5
 MAX_SUBMISSION_BYTES = 64 * 1024
+
+
+def _validate_submission_graph(db: Session, manifest: AppManifest) -> None:
+    published = db.scalars(select(AppRow).where(AppRow.published.is_(True))).all()
+    try:
+        validate_manifest_graph([row_to_manifest(row) for row in published] + [manifest])
+    except CatalogError as exc:
+        raise HTTPException(422, str(exc))
 
 
 def _like(q: str) -> str:
@@ -130,6 +139,7 @@ def submit(body: s.SubmissionIn, user: User = Depends(current_user), db: Session
         raise HTTPException(422, str(exc))
     if db.get(AppRow, manifest.id):
         raise HTTPException(409, "An application with that id already exists.")
+    _validate_submission_graph(db, manifest)
     # Discard unknown fields and persist only the validated manifest contract.
     sub = Submission(user_id=user.id, manifest=manifest.to_dict())
     db.add(sub)
@@ -171,6 +181,7 @@ def review_submission(submission_id: int, body: s.SubmissionReviewIn, admin: Use
             raise HTTPException(422, f"Submission manifest is no longer valid: {exc}")
         if db.get(AppRow, manifest.id):
             raise HTTPException(409, "An application with that id already exists.")
+        _validate_submission_graph(db, manifest)
         upsert_manifest(db, manifest, published=True)   # verified stays False until a security review
         app_id = manifest.id
     sub.status = "approved" if body.decision == "approve" else "rejected"
