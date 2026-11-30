@@ -1,6 +1,7 @@
 import unittest
 from eco.core.manifest import AppManifest
 from eco.recommend.engine import recommend
+from eco.integrations import registry
 
 
 def app(**over):
@@ -114,6 +115,27 @@ class RecommendTests(unittest.TestCase):
     def test_limit_cannot_request_an_unbounded_ranked_set(self):
         with self.assertRaises(ValueError):
             recommend(self.catalog, "education", limit=101)
+
+    def test_integrated_app_is_not_actionable_without_adapter(self):
+        catalog = [app(
+            id="integrated-tool", name="Integrated Tool", source="orb_official",
+            availability="integrated", audiences=["education"],
+        )]
+        registry.clear()
+        try:
+            self.assertFalse(recommend(catalog, "education").items[0].actionable)
+
+            class Adapter:
+                app_id = "integrated-tool"
+                def on_install(self, user_id): pass
+                def on_uninstall(self, user_id): pass
+                def launch_route(self, user_id): return "/tool"
+                def health(self): return True, "ok"
+
+            registry.register(Adapter())
+            self.assertTrue(recommend(catalog, "education").items[0].actionable)
+        finally:
+            registry.clear()
 
     def test_deterministic(self):
         a = recommend(self.catalog, "education", ("documents",))
