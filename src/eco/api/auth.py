@@ -221,14 +221,24 @@ def confirm_email_verification(body: s.EmailVerificationConfirmIn, request: Requ
     if email_verification_confirm_limiter.is_blocked(key):
         raise HTTPException(429, "Too many verification attempts. Try again later.")
     email_verification_confirm_limiter.record_attempt(key)
-    token = db.scalar(select(EmailVerificationToken).where(
-        EmailVerificationToken.token_digest == sessions.digest(body.token)
-    ).with_for_update())
-    if token is None or as_utc(token.expires_at) <= utcnow():
+    token_digest = sessions.digest(body.token)
+    token_hint = db.scalar(select(EmailVerificationToken).where(
+        EmailVerificationToken.token_digest == token_digest
+    ))
+    if token_hint is None:
         raise HTTPException(400, "This verification link is invalid or has expired.")
 
-    account = db.scalar(select(User).where(User.id == token.user_id).with_for_update())
+    # Keep lock order consistent with resend/change-email: account row first,
+    # then token row. This avoids a token/account lock inversion.
+    account = db.scalar(select(User).where(User.id == token_hint.user_id).with_for_update())
     if account is None or not account.is_active:
+        raise HTTPException(400, "This verification link is invalid or has expired.")
+    token = db.scalar(select(EmailVerificationToken).where(
+        EmailVerificationToken.id == token_hint.id,
+        EmailVerificationToken.user_id == account.id,
+        EmailVerificationToken.token_digest == token_digest,
+    ).with_for_update())
+    if token is None or as_utc(token.expires_at) <= utcnow():
         raise HTTPException(400, "This verification link is invalid or has expired.")
 
     if token.email == account.pending_email:
@@ -316,12 +326,21 @@ def recovery_confirm(body: s.RecoveryConfirmIn, request: Request, db: Session = 
     if confirmation_limiter.is_blocked(key):
         raise HTTPException(429, "Too many recovery attempts. Request a new link later.")
     confirmation_limiter.record_failure(key)
-    token = db.scalar(select(RecoveryToken).where(
-        RecoveryToken.token_digest == sessions.digest(body.token)).with_for_update())
-    if token is None or token.used or as_utc(token.expires_at) <= utcnow():
+    token_digest = sessions.digest(body.token)
+    token_hint = db.scalar(select(RecoveryToken).where(RecoveryToken.token_digest == token_digest))
+    if token_hint is None:
         raise HTTPException(400, "This recovery link is invalid or has expired.")
-    user = db.get(User, token.user_id)
+    # Lock the account before the token, matching request, email-change and
+    # verification flows to keep database lock ordering consistent.
+    user = db.scalar(select(User).where(User.id == token_hint.user_id).with_for_update())
     if user is None or not user.is_active or not user.email_verified:
+        raise HTTPException(400, "This recovery link is invalid or has expired.")
+    token = db.scalar(select(RecoveryToken).where(
+        RecoveryToken.id == token_hint.id,
+        RecoveryToken.user_id == user.id,
+        RecoveryToken.token_digest == token_digest,
+    ).with_for_update())
+    if token is None or token.used or as_utc(token.expires_at) <= utcnow():
         raise HTTPException(400, "This recovery link is invalid or has expired.")
     user.password_hash = _hash(body.new_password)
     db.execute(update(SessionRow).where(SessionRow.user_id == user.id).values(revoked=True))
