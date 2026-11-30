@@ -20,7 +20,7 @@ API integration tests and Alembic schema parity on pushes and pull requests.
 
 | Area | State |
 |---|---|
-| Authentication, manifest validation, catalog and recommendations | Covered by automated tests |
+| Authentication, active-session controls, manifest validation, catalog and recommendations | Covered by automated tests |
 | Store, workspace, admin review and lifecycle APIs | Covered by API tests |
 | Browser JavaScript | Syntax-checked in CI |
 | Render / Docker production environment | Must still be verified with the deployed service and its environment variables |
@@ -72,7 +72,7 @@ web/                   responsive web client
 ## Security notes
 
 - scrypt password hashes; only SHA-256 digests of session, recovery and email-verification tokens are stored.
-- HttpOnly, SameSite=Strict session cookie; the browser receives no raw bearer token. State-changing requests need `X-Eco-Client` for cookie sessions or a Bearer token for non-browser clients.
+- HttpOnly, SameSite=Strict session cookie; the browser receives no raw bearer token. Users can inspect and revoke active sessions. State-changing requests need `X-Eco-Client` for cookie sessions or a Bearer token for non-browser clients.
 - Login, registration, recovery, recovery-confirm and email-verification attempts are rate limited in memory per process. Add a shared proxy/Redis limiter for multi-worker or horizontally scaled deployments.
 - Email addresses use a single-use, 24-hour verification link. Email changes keep the old address active until the new address is verified. Password recovery is sent only to verified email addresses; recovery tokens expire in 30 minutes and links use the URL fragment.
 - Eco stores explicit per-app scope choices and validates them against each manifest. Runtime enforcement, delegated tokens and cross-app authorization are not implemented yet; do not use stored grants as a security boundary.
