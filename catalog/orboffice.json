@@ -1,17 +1,25 @@
 {
   "id": "orboffice",
   "name": "OrbOffice",
-  "version": "unreleased",
+  "version": "0.2.0",
   "source": "orb_official",
-  "availability": "listed_only",
-  "publisher": "Orb",
-  "summary": "Planned native office solution for Eco. Not available yet; LibreOffice is the external option until it is ready.",
+  "availability": "external",
+  "publisher": "Orb Technologies",
+  "summary": "A local-first Windows desktop office workspace with Orb Write. Eco links to the official download page; installation and documents remain on your device.",
   "categories": [
     "office",
     "productivity"
   ],
-  "capabilities": [
-    "office"
+  "audiences": [
+    "education",
+    "personal-productivity"
   ],
-  "repository_url": "https://github.com/YunaBugendai/OrbOffice"
+  "capabilities": [
+    "documents",
+    "word-processing",
+    "local-first"
+  ],
+  "repository_url": "https://github.com/YunaBugendai/OrbOffice",
+  "website_url": "https://github.com/YunaBugendai/OrbOffice",
+  "launch_url": "https://github.com/YunaBugendai/OrbOffice/releases/latest"
 }

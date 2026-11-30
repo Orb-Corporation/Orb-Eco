@@ -27,7 +27,7 @@ boundary. Do not claim that an integrated app is isolated by these records.
 
 | Project | Status in this release |
 |---|---|
-| OrbOffice | Listed only. Planned native office; LibreOffice is the external option meanwhile |
+| OrbOffice | External. Opens the official Windows installer release page; Eco does not install it or access local documents |
 | AEGIS | Listed only. Repository not inspected (may be private) |
 | Spes | Listed only. Development paused; integration point reserved |
 | Flow | Listed only. Capabilities not verified |

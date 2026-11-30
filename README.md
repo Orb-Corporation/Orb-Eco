@@ -52,9 +52,10 @@ stack forces Secure cookies and provisions PostgreSQL. Put it behind HTTPS.
 ## What is honest about the current catalog
 
 `catalog/*.json` holds only real entries. LibreOffice is an **external** app: Eco keeps a
-shortcut and opens its website; it never installs or detects it. OrbOffice, AEGIS, Spes and Flow
-are **listed only**: their repositories were not inspected, so no integration is claimed and
-they cannot be installed. See `docs/INTEGRATIONS.md`.
+shortcut and opens its website; it never installs or detects it. OrbOffice is also external:
+Eco opens its official release page, while installation and documents stay local to the user's
+Windows device. AEGIS, Spes and Flow remain **listed only** until their integration contracts
+are verified. See `docs/INTEGRATIONS.md`.
 
 ## Layout
 
