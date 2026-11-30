@@ -10,7 +10,7 @@ This document describes the security controls that exist in the current Orb Eco 
 - Session and password-recovery tokens are generated with a cryptographically secure random source. Only SHA-256 digests are stored in the database.
 - Browser authentication uses an HttpOnly, SameSite=Strict cookie. The browser receives no raw bearer token. Desktop/mobile clients can use a bearer token returned by the login API.
 - Sessions expire after seven days of inactivity or 30 days after creation. Logout revokes the current session; password changes revoke other sessions; password recovery revokes all sessions.
-- Recovery tokens expire after 30 minutes. A new recovery request invalidates older tokens for that account. Recovery responses do not reveal whether an account exists.
+- Recovery tokens expire after 30 minutes. Repeated requests do not invalidate an active token or send duplicate messages while that token remains valid. Recovery responses do not reveal whether an account exists.
 
 ### Request and browser protections
 
