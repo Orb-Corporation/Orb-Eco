@@ -101,7 +101,7 @@ export async function applications({ render }) {
 
   const table = apps.length
     ? h("div", { class: "table-wrap" }, h("table", null,
-        h("thead", null, h("tr", null, ...["App", "Type", "Version", "Permissions granted", "Actions"].map((t) => h("th", null, t)))),
+        h("thead", null, h("tr", null, ...["App", "Type", "Version", "Saved permission choices", "Actions"].map((t) => h("th", null, t)))),
         h("tbody", null, ...apps.map(row))))
     : h("p", null, "No applications yet. ", h("a", { href: "#/store" }, "Browse the store"), ".");
 
@@ -114,7 +114,8 @@ export async function applications({ render }) {
     try { await post("/submissions", { manifest: JSON.parse(manifest.value) }); toast("Submitted. A reviewer must approve it before it appears in the store."); render(); }
     catch (err) { error.textContent = err.message; }
   });
-  return h("div", { class: "stack" }, h("h1", null, "Applications"), table,
+  return h("div", { class: "stack" }, h("h1", null, "Applications"),
+    h("p", { class: "notice" }, "Permission choices are stored by Eco, but runtime enforcement and cross-app authorization are not implemented yet. Do not treat these settings as a security boundary."), table,
     h("h2", null, "Submit an application"),
     h("p", { class: "muted" }, "Submissions are checked against the manifest rules and reviewed by a person. They never publish automatically and cannot mark themselves verified."),
     form,
