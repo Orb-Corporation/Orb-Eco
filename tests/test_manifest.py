@@ -16,6 +16,12 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(m.availability, Availability.EXTERNAL_LAUNCH)
         self.assertEqual(m.source, Source.EXTERNAL)
 
+    def test_unhashable_enum_values_are_manifest_errors(self):
+        with self.assertRaises(ManifestError):
+            AppManifest.from_dict(valid(source=[]))
+        with self.assertRaises(ManifestError):
+            AppManifest.from_dict(valid(availability={}))
+
     def test_all_errors_reported(self):
         with self.assertRaises(ManifestError) as ctx:
             AppManifest.from_dict({"id": "Bad Id", "source": "x"})
