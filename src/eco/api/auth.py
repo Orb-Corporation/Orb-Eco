@@ -16,7 +16,7 @@ from eco.api.deps import (clear_session_cookie, current_session, current_user, s
                           start_session)
 from eco.config import get_settings
 from eco.db import get_db
-from eco.models import RecoveryToken, SessionRow, User, as_utc, utcnow
+from eco.models import EmailVerificationToken, RecoveryToken, SessionRow, User, as_utc, utcnow
 from eco.security import sessions
 from eco.security.passwords import (WeakPasswordError, hash_password, needs_rehash, verify_password)
 from eco.security.ratelimit import FailureLimiter
@@ -29,12 +29,14 @@ login_ip_limiter = FailureLimiter(max_failures=30, window_seconds=900)
 registration_limiter = FailureLimiter(max_failures=10, window_seconds=3600)
 recovery_limiter = FailureLimiter(max_failures=5, window_seconds=900)
 confirmation_limiter = FailureLimiter(max_failures=10, window_seconds=900)
+email_verification_limiter = FailureLimiter(max_failures=3, window_seconds=3600)
 
 
 def _client_key(request: Request, purpose: str, identity: str = "") -> str:
     host = request.client.host if request.client else "unknown"
     return f"{purpose}|{host}|{identity}"
 RECOVERY_TTL = timedelta(minutes=30)
+EMAIL_VERIFICATION_TTL = timedelta(hours=24)
 
 
 @lru_cache
@@ -43,7 +45,8 @@ def _dummy_hash() -> str:
 
 
 def user_out(u: User) -> s.UserOut:
-    return s.UserOut(id=u.id, username=u.username, email=u.email, display_name=u.display_name,
+    return s.UserOut(id=u.id, username=u.username, email=u.email, email_verified=u.email_verified,
+                     pending_email=u.pending_email, display_name=u.display_name,
                      is_admin=u.is_admin, created_at=u.created_at)
 
 
@@ -52,6 +55,27 @@ def auth_out(request: Request, user: User, raw_token: str) -> s.AuthOut:
     # an additional bearer credential to browser JavaScript.
     browser_client = request.headers.get("x-eco-client", "").strip().lower() == "web"
     return s.AuthOut(token=None if browser_client else raw_token, user=user_out(user))
+
+
+def _issue_email_verification(db: Session, user: User, email: str) -> None:
+    """Replace the account's outstanding verification token and send a fresh link."""
+    db.execute(delete(EmailVerificationToken).where(EmailVerificationToken.user_id == user.id))
+    raw, digest = sessions.new_token()
+    db.add(EmailVerificationToken(
+        user_id=user.id,
+        email=email,
+        token_digest=digest,
+        expires_at=utcnow() + EMAIL_VERIFICATION_TTL,
+    ))
+    db.commit()
+
+    settings = get_settings()
+    link = f"{settings.base_url.rstrip('/')}/#/verify-email?token={raw}"
+    try:
+        get_mailer(settings).send_verification(email, link)
+    except Exception:
+        # The token remains valid. A signed-in user can request another link.
+        log.exception("Email verification delivery failed.")
 
 
 def _hash(password: str) -> str:
@@ -81,6 +105,7 @@ def register(body: s.RegisterIn, request: Request, response: Response, db: Sessi
         raise HTTPException(409, "That username or email is already in use.")
     raw = start_session(db, user, request)
     set_session_cookie(response, raw)
+    _issue_email_verification(db, user, user.email)
     return auth_out(request, user, raw)
 
 
@@ -127,16 +152,83 @@ def me(user: User = Depends(current_user)):
 def update_profile(body: s.ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if body.display_name is not None:
         user.display_name = body.display_name
-    if body.email is not None and body.email != user.email:
-        if db.scalar(select(User.id).where(User.email == body.email)):
-            raise HTTPException(409, "That email is already in use.")
-        user.email = body.email
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "That email is already in use.")
     return user_out(user)
+
+
+@router.post("/me/email", response_model=s.UserOut)
+def change_email(body: s.EmailChangeIn, request: Request,
+                 user: User = Depends(current_user), db: Session = Depends(get_db)):
+    account = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if account is None or not account.is_active:
+        raise HTTPException(401, "Sign in to continue.")
+    if not verify_password(body.current_password, account.password_hash):
+        raise HTTPException(403, "Current password is incorrect.")
+
+    collision = db.scalar(select(User.id).where(
+        User.id != account.id,
+        or_(User.email == body.email, User.pending_email == body.email),
+    ))
+    if collision:
+        raise HTTPException(409, "That email address is already in use.")
+
+    if body.email == account.email:
+        account.pending_email = None
+        target = account.email
+    else:
+        account.pending_email = body.email
+        target = body.email
+    db.commit()
+    _issue_email_verification(db, account, target)
+    return user_out(account)
+
+
+@router.post("/auth/email-verification/request", status_code=202)
+def request_email_verification(request: Request, user: User = Depends(current_user),
+                               db: Session = Depends(get_db)):
+    key = _client_key(request, "email-verification", str(user.id))
+    if email_verification_limiter.is_blocked(key):
+        raise HTTPException(429, "Too many verification messages. Try again later.")
+    email_verification_limiter.record_attempt(key)
+
+    account = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if account is None or not account.is_active:
+        raise HTTPException(401, "Sign in to continue.")
+    if account.email_verified and not account.pending_email:
+        return {"detail": "Your email address is already verified."}
+    target = account.pending_email or account.email
+    _issue_email_verification(db, account, target)
+    return {"detail": "A verification link has been sent if mail delivery is configured."}
+
+
+@router.post("/auth/email-verification/confirm")
+def confirm_email_verification(body: s.EmailVerificationConfirmIn, db: Session = Depends(get_db)):
+    token = db.scalar(select(EmailVerificationToken).where(
+        EmailVerificationToken.token_digest == sessions.digest(body.token)
+    ).with_for_update())
+    if token is None or as_utc(token.expires_at) <= utcnow():
+        raise HTTPException(400, "This verification link is invalid or has expired.")
+
+    account = db.scalar(select(User).where(User.id == token.user_id).with_for_update())
+    if account is None or not account.is_active:
+        raise HTTPException(400, "This verification link is invalid or has expired.")
+
+    if token.email == account.pending_email:
+        account.email = token.email
+        account.pending_email = None
+        account.email_verified = True
+    elif token.email == account.email:
+        account.email_verified = True
+    else:
+        raise HTTPException(400, "This verification link is invalid or has expired.")
+
+    db.execute(delete(EmailVerificationToken).where(EmailVerificationToken.user_id == account.id))
+    db.commit()
+    return {"detail": "Your email address has been verified."}
 
 
 @router.post("/me/password", status_code=204)
@@ -174,7 +266,7 @@ def recovery_request(body: s.RecoveryRequestIn, request: Request, db: Session = 
     user = db.scalar(select(User).where(
         or_(User.username == ident, User.email == ident)
     ).with_for_update())
-    if user and user.is_active:
+    if user and user.is_active and user.email_verified:
         now = utcnow()
         active_token_id = db.scalar(select(RecoveryToken.id).where(
             RecoveryToken.user_id == user.id,
@@ -210,7 +302,7 @@ def recovery_confirm(body: s.RecoveryConfirmIn, request: Request, db: Session = 
     if token is None or token.used or as_utc(token.expires_at) <= utcnow():
         raise HTTPException(400, "This recovery link is invalid or has expired.")
     user = db.get(User, token.user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or not user.email_verified:
         raise HTTPException(400, "This recovery link is invalid or has expired.")
     user.password_hash = _hash(body.new_password)
     db.execute(update(SessionRow).where(SessionRow.user_id == user.id).values(revoked=True))
