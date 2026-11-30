@@ -278,3 +278,13 @@ class InfraOut(BaseModel):
     kind: str
     endpoint: str
     created_at: datetime
+
+
+class AdminSubmissionOut(BaseModel):
+    id: int
+    app_id: str
+    status: str
+    note: str
+    created_at: datetime
+    submitted_by: str
+    manifest: dict
