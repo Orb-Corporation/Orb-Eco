@@ -20,6 +20,19 @@ from eco.services.catalog_files import load_manifests
 
 log = logging.getLogger("eco")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+def validate_production_settings(settings) -> None:
+    if not settings.is_production:
+        return
+    if not settings.secure_cookies:
+        raise RuntimeError("ECO_SECURE_COOKIES must be true in production.")
+    if not settings.base_url.lower().startswith("https://"):
+        raise RuntimeError("ECO_BASE_URL must use https:// in production.")
+    if settings.database_url.lower().startswith("sqlite"):
+        raise RuntimeError("Production requires PostgreSQL. SQLite is only supported for development and tests.")
+    if not settings.database_url.lower().startswith(("postgresql+psycopg://", "postgresql://")):
+        raise RuntimeError("Production ECO_DATABASE_URL must use PostgreSQL with the psycopg driver.")
+
+
 CSP = ("default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; "
        "connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
@@ -27,15 +40,9 @@ CSP = ("default-src 'self'; img-src 'self' data:; script-src 'self'; style-src '
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    if settings.is_production:
-        if not settings.secure_cookies:
-            raise RuntimeError("ECO_SECURE_COOKIES must be true in production.")
-        if not settings.base_url.lower().startswith("https://"):
-            raise RuntimeError("ECO_BASE_URL must use https:// in production.")
-        if settings.database_url.lower().startswith("sqlite"):
-            log.warning("Production is using SQLite; data may be lost on ephemeral hosting. Configure PostgreSQL.")
-        if not settings.smtp_host:
-            log.warning("SMTP is not configured; password recovery emails cannot be delivered.")
+    validate_production_settings(settings)
+    if settings.is_production and not settings.smtp_host:
+        log.warning("SMTP is not configured; password recovery emails cannot be delivered.")
     if not settings.web_dir.is_dir():
         raise RuntimeError(f"Web directory does not exist: {settings.web_dir}")
     with get_sessionmaker()() as db:
