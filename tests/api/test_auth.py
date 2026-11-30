@@ -39,11 +39,14 @@ def test_unsafe_request_without_client_header_is_blocked(client, user):
 
 
 def test_password_change_revokes_other_sessions(client, user):
+    current = user["token"]
     other = client.post("/api/auth/login", json={"identifier": "ada", "password": PASSWORD}).json()["token"]
-    r = client.post("/api/me/password", json={"current_password": PASSWORD, "new_password": "another long password"})
+    r = client.post("/api/me/password",
+                    headers={"Authorization": f"Bearer {current}"},
+                    json={"current_password": PASSWORD, "new_password": "another long password"})
     assert r.status_code == 204
     assert client.get("/api/me", headers={"Authorization": f"Bearer {other}"}).status_code == 401
-    assert client.get("/api/me").status_code == 200
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {current}"}).status_code == 200
 
 
 def test_recovery_flow(client, user, monkeypatch):
