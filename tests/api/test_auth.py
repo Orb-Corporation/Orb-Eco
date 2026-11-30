@@ -116,3 +116,19 @@ def test_readiness_endpoint_checks_database(client):
     assert response.status_code == 200
     assert response.json()["database"] == "ok"
     assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_browser_auth_uses_httponly_cookie_without_returning_bearer_token(client):
+    response = client.post(
+        "/api/auth/register",
+        headers={"X-Eco-Client": "web"},
+        json={
+            "username": "browser-user",
+            "email": "browser@example.org",
+            "password": PASSWORD,
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["token"] is None
+    assert "eco_session" in response.cookies
+    assert client.get("/api/me").json()["username"] == "browser-user"
