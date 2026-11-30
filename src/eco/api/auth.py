@@ -169,7 +169,11 @@ def recovery_request(body: s.RecoveryRequestIn, request: Request, db: Session = 
     if recovery_limiter.is_blocked(key):
         return {"detail": "If that account exists, a recovery message has been sent."}
     recovery_limiter.record_failure(key)
-    user = db.scalar(select(User).where(or_(User.username == ident, User.email == ident)))
+    # Lock the account row so concurrent requests cannot mint competing
+    # recovery tokens for the same account.
+    user = db.scalar(select(User).where(
+        or_(User.username == ident, User.email == ident)
+    ).with_for_update())
     if user and user.is_active:
         now = utcnow()
         active_token_id = db.scalar(select(RecoveryToken.id).where(
