@@ -8,6 +8,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from eco.api import apps, auth, infra, store, surprise, workspace
 from eco.config import get_settings
@@ -25,6 +27,17 @@ CSP = ("default-src 'self'; img-src 'self' data:; script-src 'self'; style-src '
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    if settings.is_production:
+        if not settings.secure_cookies:
+            raise RuntimeError("ECO_SECURE_COOKIES must be true in production.")
+        if not settings.base_url.lower().startswith("https://"):
+            raise RuntimeError("ECO_BASE_URL must use https:// in production.")
+        if settings.database_url.lower().startswith("sqlite"):
+            log.warning("Production is using SQLite; data may be lost on ephemeral hosting. Configure PostgreSQL.")
+        if not settings.smtp_host:
+            log.warning("SMTP is not configured; password recovery emails cannot be delivered.")
+    if not settings.web_dir.is_dir():
+        raise RuntimeError(f"Web directory does not exist: {settings.web_dir}")
     with get_sessionmaker()() as db:
         count = sync_catalog(db, load_manifests(settings.catalog_dir))
         log.info("Catalog synced: %s applications", count)
@@ -53,6 +66,10 @@ def create_app() -> FastAPI:
             response.headers["Content-Security-Policy"] = CSP
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if settings.is_production:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=15552000")
         if request.url.path.startswith("/api"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -68,6 +85,11 @@ def create_app() -> FastAPI:
     @app.get("/api/health", tags=["system"])
     def health():
         return {"status": "ok", "api_version": ECO_API_VERSION}
+
+    @app.get("/api/health/ready", tags=["system"])
+    def readiness(db: Session = Depends(get_db)):
+        db.execute(text("SELECT 1"))
+        return {"status": "ready", "database": "ok"}
 
     for module in (auth, store, apps, workspace, surprise, infra):
         app.include_router(module.router)
