@@ -108,7 +108,7 @@ def login(body: s.LoginIn, request: Request, response: Response, db: Session = D
         db.commit()
     raw = start_session(db, user, request)
     set_session_cookie(response, raw)
-    return s.AuthOut(token=raw, user=user_out(user))
+    return auth_out(request, user, raw)
 
 
 @router.post("/auth/logout", status_code=204)

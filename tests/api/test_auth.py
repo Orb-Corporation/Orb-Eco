@@ -141,3 +141,17 @@ def test_browser_auth_uses_httponly_cookie_without_returning_bearer_token(client
     assert response.json()["token"] is None
     assert "eco_session" in response.cookies
     assert client.get("/api/me").json()["username"] == "browser_user"
+
+
+
+def test_browser_login_uses_httponly_cookie_without_returning_bearer_token(client, user):
+    client.post("/api/auth/logout")
+    response = client.post(
+        "/api/auth/login",
+        headers={"X-Eco-Client": "web"},
+        json={"identifier": "ada", "password": PASSWORD},
+    )
+    assert response.status_code == 200
+    assert response.json()["token"] is None
+    assert "eco_session" in response.cookies
+    assert client.get("/api/me").json()["username"] == "ada"
