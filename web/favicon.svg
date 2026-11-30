@@ -1,6 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Orb Eco">
   <rect width="64" height="64" rx="16" fill="#080808"/>
-  <circle cx="30" cy="34" r="14" fill="none" stroke="#fff" stroke-width="3.5"/>
-  <ellipse cx="32" cy="32" rx="25" ry="10.5" fill="none" stroke="#fff" stroke-width="2.5" transform="rotate(-34 32 32)"/>
-  <circle cx="49" cy="14" r="4.5" fill="#fff"/>
+  <g fill="#fff">
+    <path d="M16 11h13v7H18v11h-7V16a5 5 0 0 1 5-5Z"/>
+    <path d="M48 11a5 5 0 0 1 5 5v13h-7V18H35v-7Z"/>
+    <path d="M53 48a5 5 0 0 1-5 5H35v-7h11V35h7Z"/>
+    <path d="M16 53a5 5 0 0 1-5-5V35h7v11h11v7Z"/>
+    <rect x="28" y="28" width="8" height="8" rx="2.5" transform="rotate(45 32 32)"/>
+  </g>
 </svg>
