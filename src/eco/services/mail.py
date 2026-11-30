@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 from email.message import EmailMessage
 from typing import Protocol
 
@@ -26,7 +27,7 @@ class SmtpMailer:
         msg.set_content("Use this link within 30 minutes to choose a new password:\n\n"
                         f"{link}\n\nIf you did not ask for this, ignore this message.")
         with smtplib.SMTP(self.s.smtp_host, self.s.smtp_port, timeout=10) as smtp:
-            smtp.starttls()
+            smtp.starttls(context=ssl.create_default_context())
             if self.s.smtp_user:
                 smtp.login(self.s.smtp_user, self.s.smtp_password or "")
             smtp.send_message(msg)
