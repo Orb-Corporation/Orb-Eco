@@ -15,10 +15,14 @@ Alembic and pytest could not be installed. What has and has not been run:
 
 | Area | State |
 |---|---|
-| Manifest validation, password hashing, sessions, scopes, rate limiter, catalog loader, recommendation engine | **Tested** (30 unittest tests pass) |
-| All Python and JavaScript files | Syntax-checked only |
-| Database models, Alembic migration, API routers, app factory, web UI | **Written, not executed** |
-| API tests (`tests/api/`), migration test, Docker/Compose files | **Written, execution pending** |
+| Security, manifest validation, catalog loading, recommendations | Unit-tested |
+| API routers, account flows, workspace and store behavior | API tests included |
+| Alembic schema parity | Migration test included |
+| Render / Docker production deployment | Requires environment-specific validation |
+| Real Orb application adapters, OIDC, sync and hosting | Not implemented yet |
+
+GitHub Actions runs the full Python test suite on pushes and pull requests. A green workflow
+is the acceptance signal; this repository has not been independently load-tested or security-audited.
 
 Do not treat the pending areas as working until you have run the commands below. Expect to
 fix some defects on first run.
@@ -74,3 +78,35 @@ web/                   responsive web client
 OAuth2/OIDC (the token model leaves room for it), Eco Hosting/Sync/Connect, Orb Hosted services,
 real BYOI deployment (targets are stored as configuration only), email verification, and any
 integration adapter for an Orb app.
+
+
+## Deploy on Render
+
+Create a **Web Service** (not a Static Site). Install the package so the `eco` module and
+its dependencies are available.
+
+- **Build Command:** `pip install .`
+- **Start Command:** `alembic upgrade head && uvicorn eco.main:app --host 0.0.0.0 --port $PORT --proxy-headers`
+- **Environment:** `ECO_ENVIRONMENT=production`
+- **Cookies:** `ECO_SECURE_COOKIES=true`
+- **Public URL:** Set `ECO_BASE_URL` to the service's HTTPS address, for example
+  `https://orb-eco.onrender.com`.
+- **Database:** Attach Render PostgreSQL and set `ECO_DATABASE_URL` to its internal
+  connection URL. Both `postgres://` and `postgresql://` are normalized to the installed
+  psycopg 3 driver automatically. Do not rely on the service's local SQLite file for
+  production user data: ephemeral filesystems can be reset during deploys or restarts.
+
+The app logs a warning when production is configured with SQLite or without SMTP. Password
+recovery links will not be delivered until SMTP settings are configured. In Docker Compose,
+the SMTP host, port, username, password and sender are passed through from the environment.
+
+## Current engineering boundaries
+
+- An app marked `listed_only` is a catalog entry, not an installable app.
+- External apps are saved as links; Eco does not install them.
+- An integrated app needs an adapter. An update is only reported as available when that
+  adapter implements an actual `on_update(user_id, old_version, new_version)` handler.
+- Permission grants are stored only for integrated apps; a full cross-app authorization
+  protocol is still future work.
+- The current login/recovery rate limiters are in-memory and per process. Multi-worker or
+  horizontally scaled deployments still need a shared limiter at the proxy or Redis layer.
