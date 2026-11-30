@@ -10,22 +10,19 @@ clients can use the same endpoints (`Authorization: Bearer <token>` from `/api/a
 
 ## Status: read this first
 
-This code was written in an environment with no network access, so FastAPI, SQLAlchemy,
-Alembic and pytest could not be installed. What has and has not been run:
+GitHub Actions checks Python compilation, browser JavaScript syntax, unit tests,
+API integration tests and Alembic schema parity on pushes and pull requests.
 
 | Area | State |
 |---|---|
-| Security, manifest validation, catalog loading, recommendations | Unit-tested |
-| API routers, account flows, workspace and store behavior | API tests included |
-| Alembic schema parity | Migration test included |
-| Render / Docker production deployment | Requires environment-specific validation |
-| Real Orb application adapters, OIDC, sync and hosting | Not implemented yet |
+| Authentication, manifest validation, catalog and recommendations | Covered by automated tests |
+| Store, workspace, admin review and lifecycle APIs | Covered by API tests |
+| Browser JavaScript | Syntax-checked in CI |
+| Render / Docker production environment | Must still be verified with the deployed service and its environment variables |
+| Real Orb adapters, OIDC, cross-app authorization, sync and hosting | Not implemented |
 
-GitHub Actions runs the full Python test suite on pushes and pull requests. A green workflow
-is the acceptance signal; this repository has not been independently load-tested or security-audited.
-
-Do not treat the pending areas as working until you have run the commands below. Expect to
-fix some defects on first run.
+A green CI run verifies the automated test suite only. It is not a penetration test, load test,
+or confirmation that your Render environment is configured correctly.
 
 ## Run locally
 
@@ -37,11 +34,12 @@ export PYTHONPATH=src
 alembic upgrade head
 uvicorn eco.main:app --reload        # http://localhost:8000, API docs at /api/docs
 pytest                                # runs unit and API tests
-python -m eco.cli promote <username>  # make an administrator (reviews submissions)
+python -m eco.cli promote <username>  # grant admin access to the submission-review screen
 ```
 
-Production: `cp .env.example .env`, set `POSTGRES_PASSWORD` and `ECO_BASE_URL`, then
-`docker compose up --build`. Put it behind HTTPS (cookies are `Secure` by default there).
+Production: copy `.env.example` to `.env`, set `POSTGRES_PASSWORD` and
+`ECO_BASE_URL=https://your-public-host`, then run `docker compose up --build`. The Compose
+stack forces Secure cookies and provisions PostgreSQL. Put it behind HTTPS.
 
 ## What is honest about the current catalog
 
@@ -67,10 +65,10 @@ web/                   responsive web client
 
 - scrypt password hashes; only SHA-256 digests of session and recovery tokens are stored.
 - HttpOnly, SameSite=Strict session cookie; state-changing requests need `X-Eco-Client` (or a Bearer token).
-- Login failures are rate limited per IP+account (in-memory, per process; add a shared limiter when running several workers).
+- Login, registration, recovery and recovery-confirm attempts are rate limited in memory per process. Add a shared proxy/Redis limiter for multi-worker or horizontally scaled deployments.
 - Recovery always answers 202, tokens expire in 30 minutes, and links use the URL fragment.
 - An Eco ID grants nothing by itself: permissions are explicit per-app scopes the user sets, limited to what the app declares.
-- Community submissions are validated, forced to `verified=false`, and published only after a human approves them.
+- Community submissions are validated, forced to `verified=false`, and published only after an admin reviews the full manifest in the Review screen.
 - CSP restricts scripts and styles to the same origin (the Swagger page at `/api/docs` is exempt because it loads from a CDN).
 
 ## Not built yet
