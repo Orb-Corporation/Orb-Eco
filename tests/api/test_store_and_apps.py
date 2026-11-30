@@ -133,3 +133,20 @@ def test_external_apps_cannot_receive_eco_core_permission_grants(client, user):
         db.commit()
     assert client.post("/api/apps/external-tool/install").status_code == 201
     assert client.put("/api/apps/external-tool/grants", json={"scopes": ["files.read"]}).status_code == 409
+
+
+def test_integration_launch_failure_is_logged_and_sanitized(client, user):
+    _integrated_app(client)
+
+    class BrokenAdapter:
+        app_id = "demo-app"
+        def on_install(self, user_id): pass
+        def on_uninstall(self, user_id): pass
+        def launch_route(self, user_id): raise RuntimeError("private integration traceback")
+        def health(self): return False, "unavailable"
+
+    registry.register(BrokenAdapter())
+    assert client.post("/api/apps/demo-app/install").status_code == 201
+    response = client.post("/api/apps/demo-app/launch")
+    assert response.status_code == 502
+    assert "private integration traceback" not in response.text
