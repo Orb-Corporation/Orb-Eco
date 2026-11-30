@@ -40,15 +40,15 @@ class SmtpMailer:
     def send_recovery(self, to: str, link: str) -> None:
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = "Reset your Eco ID password", self.s.smtp_from, to
-        msg.set_content("Use this link within 30 minutes to choose a new password:\\n\\n"
-                        f"{link}\\n\\nIf you did not ask for this, ignore this message.")
+        msg.set_content("Use this link within 30 minutes to choose a new password:\n\n"
+                        f"{link}\n\nIf you did not ask for this, ignore this message.")
         self._send(msg)
 
     def send_verification(self, to: str, link: str) -> None:
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = "Verify your Eco ID email", self.s.smtp_from, to
-        msg.set_content("Use this link within 24 hours to verify your email address:\\n\\n"
-                        f"{link}\\n\\nIf you did not create this account or request this change, "
+        msg.set_content("Use this link within 24 hours to verify your email address:\n\n"
+                        f"{link}\n\nIf you did not create this account or request this change, "
                         "you can ignore this message.")
         self._send(msg)
 
