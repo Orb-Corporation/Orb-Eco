@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from eco.api import apps, auth, infra, store, surprise, workspace
 from eco.config import get_settings
-from eco.db import get_sessionmaker
+from eco.db import get_db, get_sessionmaker
 from eco.recommend.engine import ECO_API_VERSION
 from eco.services.catalog import sync_catalog
 from eco.services.catalog_files import load_manifests
