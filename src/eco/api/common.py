@@ -13,7 +13,7 @@ from eco.recommend.engine import ECO_API_VERSION
 
 
 def can_install(a: AppRow) -> bool:
-    if a.availability == Availability.LISTED_ONLY.value or a.min_eco_api > ECO_API_VERSION:
+    if not a.published or a.availability == Availability.LISTED_ONLY.value or a.min_eco_api > ECO_API_VERSION:
         return False
     if a.availability == Availability.INTEGRATED.value and registry.get(a.id) is None:
         return False
@@ -29,7 +29,7 @@ def to_app_out(a: AppRow, ratings: dict[str, tuple[float, int]] | None = None,
         audiences=a.audiences or [], capabilities=a.capabilities or [],
         permissions=a.permissions or [], dependencies=a.dependencies or [],
         min_eco_api=a.min_eco_api, repository_url=a.repository_url, website_url=a.website_url,
-        launch_url=a.launch_url, verified=a.verified, can_install=can_install(a),
+        launch_url=a.launch_url, verified=a.verified, published=a.published, can_install=can_install(a),
         rating_average=round(avg, 2) if avg is not None else None, rating_count=count,
         user_state=(states or {}).get(a.id))
 
