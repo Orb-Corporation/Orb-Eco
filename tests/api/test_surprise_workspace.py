@@ -92,3 +92,74 @@ def test_submission_review_flow(client, user, make_user):
     assert detail["source"] == "community" and detail["verified"] is False
     assert client.get("/api/admin/submissions").json() == []
     assert client.post(f"/api/admin/submissions/{r.json()['id']}/review", json={"decision": "reject"}).status_code == 404
+
+
+def _community_manifest(app_id, dependencies=()):
+    return {
+        "id": app_id, "name": app_id, "version": "1.0",
+        "availability": "listed_only", "summary": "s", "publisher": "Community",
+        "dependencies": list(dependencies),
+    }
+
+
+def test_community_submission_rejects_unknown_dependencies(client, user):
+    response = client.post("/api/submissions", json={
+        "manifest": _community_manifest("orphan-app", ["missing-app"])
+    })
+    assert response.status_code == 422
+    assert "not in the catalog" in response.json()["detail"]
+
+
+def test_community_submission_rejects_dependency_cycles(client, user):
+    from eco.core.manifest import AppManifest
+    from eco.db import get_sessionmaker
+    from eco.services.catalog import upsert_manifest
+
+    existing = AppManifest.from_dict(_community_manifest("legacy-app", ["new-tool"]) | {
+        "source": "orb_official"
+    })
+    with get_sessionmaker() as db:
+        upsert_manifest(db, existing)
+        db.commit()
+
+    response = client.post("/api/submissions", json={
+        "manifest": _community_manifest("new-tool", ["legacy-app"])
+    })
+    assert response.status_code == 422
+    assert "dependency cycle" in response.json()["detail"]
+
+
+def test_admin_rechecks_dependency_graph_before_approval(client, user):
+    from eco.core.manifest import AppManifest
+    from eco.db import get_sessionmaker
+    from eco.models import User
+    from eco.services.catalog import upsert_manifest
+    from sqlalchemy import select
+
+    base = AppManifest.from_dict(_community_manifest("base-tool") | {
+        "source": "orb_official"
+    })
+    with get_sessionmaker() as db:
+        upsert_manifest(db, base)
+        db.commit()
+
+    submitted = client.post("/api/submissions", json={
+        "manifest": _community_manifest("new-tool", ["base-tool"])
+    })
+    assert submitted.status_code == 201
+
+    changed = AppManifest.from_dict(_community_manifest("base-tool", ["new-tool"]) | {
+        "source": "orb_official"
+    })
+    with get_sessionmaker() as db:
+        upsert_manifest(db, changed)
+        db.scalar(select(User).where(User.username == "ada")).is_admin = True
+        db.commit()
+
+    review = client.post(
+        f"/api/admin/submissions/{submitted.json()['id']}/review",
+        json={"decision": "approve"},
+    )
+    assert review.status_code == 422
+    assert "dependency cycle" in review.json()["detail"]
+    assert len(client.get("/api/admin/submissions").json()) == 1
