@@ -40,7 +40,8 @@ export async function register({ navigate }) {
       username: data.get("username"), email: data.get("email"),
       display_name: data.get("display_name") || null, password: data.get("password") });
     state.user = result.user;
-    navigate("");
+    toast("Account created. Check your inbox to verify your email address.");
+    navigate("settings");
   });
   return h("div", { class: "stack" }, card, h("p", null, h("a", { href: "#/login" }, "I already have an Eco ID")));
 }
@@ -53,7 +54,7 @@ export async function recover() {
     toast(result.detail);
   });
   return h("div", { class: "stack" }, card, h("p", { class: "muted" },
-    "Eco ID is not an email provider. Recovery mail is only sent when the server administrator has configured SMTP."));
+    "Password recovery is available only for verified email addresses. The server must have SMTP configured to deliver recovery messages."));
 }
 
 export async function reset({ query, navigate }) {
@@ -67,3 +68,26 @@ export async function reset({ query, navigate }) {
     navigate("login");
   });
 }
+
+export async function verifyEmail({ query }) {
+  const token = query.get("token");
+  if (!token) return h("div", { class: "card stack" },
+    h("h1", null, "Email verification"),
+    h("p", { class: "error" }, "This verification link is incomplete."));
+  try {
+    const result = await post("/auth/email-verification/confirm", { token });
+    try { state.user = await get("/me"); } catch { /* The link may be opened on another device. */ }
+    return h("div", { class: "card stack" },
+      h("h1", null, "Email verified"),
+      h("p", null, result.detail),
+      state.user
+        ? h("a", { class: "btn primary", href: "#/settings" }, "Return to settings")
+        : h("a", { class: "btn primary", href: "#/login" }, "Sign in"));
+  } catch (error) {
+    return h("div", { class: "card stack" },
+      h("h1", null, "Email verification"),
+      h("p", { class: "error", role: "alert" }, error.message),
+      h("a", { href: "#/login" }, "Sign in"));
+  }
+}
+\n
