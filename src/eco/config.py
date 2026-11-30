@@ -4,6 +4,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -52,6 +53,29 @@ class Settings(BaseSettings):
             raise ValueError("ECO_BASE_URL must be an http(s) URL without credentials, query or fragment.")
         return value.rstrip("/")
 
+    @field_validator("environment")
+    @classmethod
+    def normalize_environment(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in {"development", "test", "production"}:
+            raise ValueError("ECO_ENVIRONMENT must be development, test or production.")
+        return value
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_base_url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        try:
+            parsed = urlsplit(value)
+            hostname = parsed.hostname
+            parsed.port
+        except ValueError as exc:
+            raise ValueError("ECO_BASE_URL must be a valid http(s) URL.") from exc
+        if (parsed.scheme.lower() not in {"http", "https"} or not hostname
+                or parsed.username is not None or parsed.password is not None):
+            raise ValueError("ECO_BASE_URL must be a valid http(s) URL without embedded credentials.")
+        return value
+
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_postgres_url(cls, value: str) -> str:
@@ -64,7 +88,7 @@ class Settings(BaseSettings):
 
     @property
     def is_production(self) -> bool:
-        return self.environment == "production"
+        return self.environment.strip().lower() == "production"
 
 
 @lru_cache
