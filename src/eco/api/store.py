@@ -131,11 +131,17 @@ def my_submissions(user: User = Depends(current_user), db: Session = Depends(get
                             created_at=r.created_at) for r in rows]
 
 
-@router.get("/admin/submissions", response_model=list[s.SubmissionOut])
+@router.get("/admin/submissions", response_model=list[s.AdminSubmissionOut])
 def pending_submissions(_: User = Depends(require_admin), db: Session = Depends(get_db)):
-    rows = db.scalars(select(Submission).where(Submission.status == "pending").order_by(Submission.id)).all()
-    return [s.SubmissionOut(id=r.id, app_id=r.manifest.get("id", ""), status=r.status, note=r.note,
-                            created_at=r.created_at) for r in rows]
+    rows = db.execute(select(Submission, User.username)
+                      .join(User, User.id == Submission.user_id)
+                      .where(Submission.status == "pending")
+                      .order_by(Submission.created_at, Submission.id)).all()
+    return [s.AdminSubmissionOut(
+        id=sub.id, app_id=sub.manifest.get("id", ""), status=sub.status,
+        note=sub.note, created_at=sub.created_at, submitted_by=username,
+        manifest=sub.manifest
+    ) for sub, username in rows]
 
 
 @router.post("/admin/submissions/{submission_id}/review", response_model=s.SubmissionOut)
@@ -144,7 +150,10 @@ def review_submission(submission_id: int, body: s.SubmissionReviewIn, admin: Use
     sub = db.get(Submission, submission_id)
     if sub is None or sub.status != "pending":
         raise HTTPException(404, "No pending submission with that id.")
-    manifest = AppManifest.from_dict(sub.manifest)
+    try:
+        manifest = AppManifest.from_dict(sub.manifest)
+    except ManifestError as exc:
+        raise HTTPException(422, f"Submission manifest is no longer valid: {exc}")
     if body.decision == "approve":
         if db.get(AppRow, manifest.id):
             raise HTTPException(409, "An application with that id already exists.")
