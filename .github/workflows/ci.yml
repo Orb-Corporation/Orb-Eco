@@ -66,3 +66,25 @@ jobs:
               assert response.status_code == 200, response.text
               assert response.json()["database"] == "ok"
           PY
+      - name: Smoke-test Eco ID sessions on PostgreSQL
+        env:
+          ECO_ENVIRONMENT: test
+          ECO_SECURE_COOKIES: "false"
+          ECO_DATABASE_URL: postgresql+psycopg://eco:eco_ci_password@localhost:5432/eco_ci
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from eco.main import create_app
+
+          with TestClient(create_app(), headers={"X-Eco-Client": "test"}) as client:
+              created = client.post("/api/auth/register", json={
+                  "username": "postgres_user",
+                  "email": "postgres_user@example.org",
+                  "password": "postgres integration test password",
+              })
+              assert created.status_code == 201, created.text
+              assert created.json()["token"]
+              assert client.get("/api/me").json()["username"] == "postgres_user"
+              assert client.post("/api/auth/logout").status_code == 204
+              assert client.get("/api/me").status_code == 401
+          PY
