@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
+from eco.core.manifest import SLUG_RE
+
 
 @runtime_checkable
 class IntegrationAdapter(Protocol):
@@ -42,7 +44,13 @@ _adapters: dict[str, IntegrationAdapter] = {}
 def register(adapter: IntegrationAdapter) -> None:
     if not isinstance(adapter, IntegrationAdapter):
         raise TypeError("adapter does not implement IntegrationAdapter")
-    _adapters[adapter.app_id] = adapter
+    app_id = adapter.app_id
+    if not isinstance(app_id, str) or not SLUG_RE.fullmatch(app_id):
+        raise ValueError("adapter.app_id must be a lowercase application slug")
+    existing = _adapters.get(app_id)
+    if existing is not None and existing is not adapter:
+        raise ValueError(f"an integration adapter is already registered for '{app_id}'")
+    _adapters[app_id] = adapter
 
 
 def get(app_id: str) -> IntegrationAdapter | None:
