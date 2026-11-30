@@ -13,7 +13,7 @@ function appCard(app) {
 export async function storeList({ query }) {
   const filters = { q: query.get("q") || "", source: query.get("source") || "", availability: query.get("availability") || "",
     category: query.get("category") || "", audience: query.get("audience") || "",
-    capability: query.get("capability") || "" };
+    capability: query.get("capability") || "", sort: query.get("sort") || "name" };
   const facets = await get("/store/facets");
   const results = h("div", { class: "grid" });
   const status = h("p", { class: "muted", "aria-live": "polite" });
@@ -58,7 +58,8 @@ export async function storeList({ query }) {
       select("availability", "Any availability", Object.keys(facets.availability).map((k) => [k, AVAILABILITY[k] || k])),
       select("category", "Any category", Object.keys(facets.categories).map((k) => [k, k])),
       select("audience", "Any audience", Object.keys(facets.audiences).map((k) => [k, k])),
-      select("capability", "Any capability", Object.keys(facets.capabilities).map((k) => [k, k]))),
+      select("capability", "Any capability", Object.keys(facets.capabilities).map((k) => [k, k])),
+      select("sort", "Sort by", [["name", "Name"], ["rating", "Top rated"]])),
     status, results, more);
 }
 
