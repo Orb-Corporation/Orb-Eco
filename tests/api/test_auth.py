@@ -178,3 +178,112 @@ def test_repeated_recovery_request_preserves_active_link_and_sends_one_email(cli
         "token": token, "new_password": "replacement password"
     }).status_code == 204
 
+def test_registration_verifies_email_before_recovery(client, monkeypatch):
+    sent = []
+
+    class Capture:
+        def send_recovery(self, to, link):
+            pass
+
+        def send_verification(self, to, link):
+            sent.append((to, link))
+
+    monkeypatch.setattr("eco.api.auth.get_mailer", lambda settings: Capture())
+    response = client.post("/api/auth/register", json={
+        "username": "verify_me",
+        "email": "verify@example.org",
+        "password": PASSWORD,
+    })
+    assert response.status_code == 201
+    assert response.json()["user"]["email_verified"] is False
+    assert len(sent) == 1
+
+    token = sent[0][1].split("token=")[1]
+    confirmed = client.post("/api/auth/email-verification/confirm", json={"token": token})
+    assert confirmed.status_code == 200
+    assert client.get("/api/me").json()["email_verified"] is True
+    assert client.post("/api/auth/email-verification/confirm", json={"token": token}).status_code == 400
+
+
+def test_unverified_email_cannot_receive_password_recovery(client, make_user, monkeypatch):
+    sent_recovery = []
+
+    class Capture:
+        def send_recovery(self, to, link):
+            sent_recovery.append((to, link))
+
+        def send_verification(self, to, link):
+            pass
+
+    monkeypatch.setattr("eco.api.auth.get_mailer", lambda settings: Capture())
+    make_user(username="unverified", email="unverified@example.org")
+
+    response = client.post("/api/auth/recovery/request", json={"identifier": "unverified"})
+    assert response.status_code == 202
+    assert sent_recovery == []
+
+
+def test_email_change_keeps_old_address_until_new_address_is_verified(client, user, monkeypatch):
+    sent = []
+
+    class Capture:
+        def send_recovery(self, to, link):
+            pass
+
+        def send_verification(self, to, link):
+            sent.append((to, link))
+
+    monkeypatch.setattr("eco.api.auth.get_mailer", lambda settings: Capture())
+    bad = client.post("/api/me/email", json={
+        "email": "new-address@example.org",
+        "current_password": "incorrect password",
+    })
+    assert bad.status_code == 403
+
+    response = client.post("/api/me/email", json={
+        "email": "new-address@example.org",
+        "current_password": PASSWORD,
+    })
+    assert response.status_code == 200
+    assert response.json()["email"] == "ada@example.org"
+    assert response.json()["email_verified"] is True
+    assert response.json()["pending_email"] == "new-address@example.org"
+    assert sent[0][0] == "new-address@example.org"
+
+    token = sent[0][1].split("token=")[1]
+    confirmed = client.post("/api/auth/email-verification/confirm", json={"token": token})
+    assert confirmed.status_code == 200
+    profile = client.get("/api/me").json()
+    assert profile["email"] == "new-address@example.org"
+    assert profile["pending_email"] is None
+    assert profile["email_verified"] is True
+
+
+def test_registration_verification_link_is_replaced_when_resend_is_requested(client, monkeypatch):
+    sent = []
+
+    class Capture:
+        def send_recovery(self, to, link):
+            pass
+
+        def send_verification(self, to, link):
+            sent.append((to, link))
+
+    monkeypatch.setattr("eco.api.auth.get_mailer", lambda settings: Capture())
+    created = client.post("/api/auth/register", json={
+        "username": "resend_me",
+        "email": "resend@example.org",
+        "password": PASSWORD,
+    })
+    assert created.status_code == 201
+    first_token = sent[0][1].split("token=")[1]
+
+    resent = client.post("/api/auth/email-verification/request")
+    assert resent.status_code == 202
+    assert len(sent) == 2
+    second_token = sent[1][1].split("token=")[1]
+    assert first_token != second_token
+
+    assert client.post("/api/auth/email-verification/confirm", json={"token": first_token}).status_code == 400
+    assert client.post("/api/auth/email-verification/confirm", json={"token": second_token}).status_code == 200
+
