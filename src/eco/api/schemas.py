@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 from datetime import datetime
 from typing import Literal
 
@@ -15,6 +16,15 @@ def _email(v: str) -> str:
     v = v.strip().lower()
     if len(v) > 254 or not EMAIL_RE.match(v):
         raise ValueError("Enter a valid email address.")
+    return v
+
+    
+def _display_name(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = " ".join(v.split())
+    if not v:
+        raise ValueError("Display name cannot be empty.")
     return v
 
 
@@ -37,6 +47,11 @@ class RegisterIn(BaseModel):
     def _e(cls, v: str) -> str:
         return _email(v)
 
+    @field_validator("display_name")
+    @classmethod
+    def _dn(cls, v):
+        return _display_name(v)
+
 
 class LoginIn(BaseModel):
     identifier: str = Field(min_length=1, max_length=254, description="Username or email")
@@ -46,6 +61,11 @@ class LoginIn(BaseModel):
 class ProfileIn(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=64)
     email: str | None = None
+
+    @field_validator("display_name")
+    @classmethod
+    def _dn(cls, v):
+        return _display_name(v)
 
     @field_validator("email")
     @classmethod
@@ -159,6 +179,13 @@ class LaunchOut(BaseModel):
 class OrderIn(BaseModel):
     app_ids: list[str] = Field(max_length=500)
 
+    @field_validator("app_ids")
+    @classmethod
+    def _unique(cls, v: list[str]) -> list[str]:
+        if len(v) != len(set(v)):
+            raise ValueError("Application order cannot contain duplicates.")
+        return v
+
 
 class PrefsIO(BaseModel):
     theme: Literal["system", "light", "dark"] = "system"
@@ -226,11 +253,22 @@ class InfraIn(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     endpoint: str = Field(max_length=500)
 
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Name cannot be empty.")
+        return v
+
     @field_validator("endpoint")
     @classmethod
     def _url(cls, v: str) -> str:
-        if not v.startswith("https://"):
-            raise ValueError("Endpoint must be an https:// URL.")
+        v = v.strip()
+        parsed = urlsplit(v)
+        if (parsed.scheme.lower() != "https" or not parsed.hostname
+                or parsed.username is not None or parsed.password is not None):
+            raise ValueError("Endpoint must be a valid https:// URL without embedded credentials.")
         return v
 
 
