@@ -101,7 +101,7 @@ class UserOut(BaseModel):
 
 
 class AuthOut(BaseModel):
-    token: str = Field(description="Bearer token for non-browser clients (desktop, mobile).")
+    token: str | None = Field(description="Bearer token for non-browser clients; omitted for browser-cookie sessions.")
     user: UserOut
 
 
