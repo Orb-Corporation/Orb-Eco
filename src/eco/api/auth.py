@@ -187,7 +187,11 @@ def change_email(body: s.EmailChangeIn, request: Request,
     else:
         account.pending_email = body.email
         target = body.email
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "That email address is already in use.")
     _issue_email_verification(db, account, target)
     return user_out(account)
 
@@ -231,6 +235,7 @@ def confirm_email_verification(body: s.EmailVerificationConfirmIn, request: Requ
         account.email = token.email
         account.pending_email = None
         account.email_verified = True
+        db.execute(delete(RecoveryToken).where(RecoveryToken.user_id == account.id))
     elif token.email == account.email:
         account.email_verified = True
     else:
@@ -242,7 +247,7 @@ def confirm_email_verification(body: s.EmailVerificationConfirmIn, request: Requ
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "That email address is already in use.")
-    return {"detail": "Your email address has been verified."}
+    return {"detail": "Your email address has been verified.", "email": account.email}
 
 
 @router.post("/me/password", status_code=204)
