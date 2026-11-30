@@ -14,6 +14,8 @@ PASSWORD = "correct horse battery"
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("ECO_DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("ECO_ENVIRONMENT", "test")
+    monkeypatch.setenv("ECO_SECURE_COOKIES", "false")
     from eco.config import get_settings
     from eco.db import Base, get_engine, get_sessionmaker
     from eco.integrations import registry
@@ -21,7 +23,9 @@ def client(tmp_path, monkeypatch):
     for cached in (get_settings, get_engine, get_sessionmaker):
         cached.cache_clear()
     registry.clear()
-    auth.limiter._failures.clear()
+    for limiter in (auth.limiter, auth.registration_limiter, auth.recovery_limiter,
+                    auth.confirmation_limiter):
+        limiter._failures.clear()
     from eco import models  # noqa: F401
     Base.metadata.create_all(get_engine())
     from eco.main import create_app
