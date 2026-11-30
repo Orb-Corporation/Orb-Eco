@@ -118,7 +118,7 @@ def test_community_submission_rejects_dependency_cycles(client, user):
     existing = AppManifest.from_dict(_community_manifest("legacy-app", ["new-tool"]) | {
         "source": "orb_official"
     })
-    with get_sessionmaker() as db:
+    with get_sessionmaker()() as db:
         upsert_manifest(db, existing)
         db.commit()
 
@@ -139,7 +139,7 @@ def test_admin_rechecks_dependency_graph_before_approval(client, user):
     base = AppManifest.from_dict(_community_manifest("base-tool") | {
         "source": "orb_official"
     })
-    with get_sessionmaker() as db:
+    with get_sessionmaker()() as db:
         upsert_manifest(db, base)
         db.commit()
 
@@ -151,7 +151,7 @@ def test_admin_rechecks_dependency_graph_before_approval(client, user):
     changed = AppManifest.from_dict(_community_manifest("base-tool", ["new-tool"]) | {
         "source": "orb_official"
     })
-    with get_sessionmaker() as db:
+    with get_sessionmaker()() as db:
         upsert_manifest(db, changed)
         db.scalar(select(User).where(User.username == "ada")).is_admin = True
         db.commit()
