@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from eco.core.manifest import AppManifest
+from eco.api.common import can_install, to_app_out
 from eco.db import Base, make_engine
 from eco.models import AppRow, User, UserApp
 from eco.services.catalog import sync_catalog, upsert_manifest
@@ -64,6 +65,8 @@ def test_sync_unpublishes_stale_apps_with_existing_workspace_members(db):
     row = db.get(AppRow, "retired-app")
     membership = db.get(UserApp, (user.id, "retired-app"))
     assert row is not None and row.published is False
+    assert can_install(row) is False
+    assert to_app_out(row).published is False
     assert membership is not None
 
 
