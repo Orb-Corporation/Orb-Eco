@@ -124,8 +124,14 @@ class AppManifest:
                 for k in ("repository_url", "website_url", "launch_url")}
         for key, url in urls.items():
             if url:
-                parsed = urlsplit(url)
-                if (parsed.scheme.lower() not in ("https", "http") or not parsed.hostname
+                try:
+                    parsed = urlsplit(url)
+                    hostname = parsed.hostname
+                    parsed.port  # Accessing port validates its numeric range.
+                except ValueError:
+                    errors.append(f"'{key}' must be a valid http(s) URL")
+                    continue
+                if (parsed.scheme.lower() not in ("https", "http") or not hostname
                         or parsed.username is not None or parsed.password is not None):
                     errors.append(f"'{key}' must be a valid http(s) URL without embedded credentials")
         if availability is Availability.EXTERNAL_LAUNCH and not urls["launch_url"]:
