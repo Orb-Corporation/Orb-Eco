@@ -20,3 +20,20 @@ def test_database_url_can_come_from_platform_environment(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://eco:secret@db.example/eco")
     settings = Settings(_env_file=None)
     assert settings.database_url.startswith("postgresql+psycopg://")
+
+
+def test_environment_is_normalized_and_restricted():
+    assert Settings(_env_file=None, environment=" Production ").is_production
+    import pytest
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, environment="prod")
+
+
+def test_base_url_must_be_a_valid_http_url_without_credentials():
+    import pytest
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, base_url="https:///missing-host")
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, base_url="https://user:pass@example.org")
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, base_url="https://example.org/#fragment")
