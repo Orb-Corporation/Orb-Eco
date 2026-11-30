@@ -135,11 +135,39 @@ export async function settings({ render, navigate }) {
   const input = (id, props) => h("input", { id, ...props });
   const profile = h("form", { class: "form" },
     h("div", null, h("label", { for: "st-n" }, "Display name"), input("st-n", { value: state.user.display_name, maxlength: 64 })),
-    h("div", null, h("label", { for: "st-e" }, "Email"), input("st-e", { type: "email", value: state.user.email })),
     h("button", { class: "btn primary", type: "submit" }, "Save profile"));
   profile.addEventListener("submit", run(async () => {
-    state.user = await patch("/me", { display_name: profile.querySelector("#st-n").value, email: profile.querySelector("#st-e").value });
+    state.user = await patch("/me", { display_name: profile.querySelector("#st-n").value });
   }, "Profile saved."));
+
+  const emailStatus = state.user.pending_email
+    ? `Pending verification: ${state.user.pending_email}. Your current address (${state.user.email}) remains active.`
+    : state.user.email_verified
+      ? `Verified: ${state.user.email}`
+      : `Not verified: ${state.user.email}. Password recovery is unavailable until verification.`;
+  const emailAddress = input("em-a", { type: "email", value: state.user.pending_email || state.user.email, autocomplete: "email", required: true });
+  const emailPassword = input("em-p", { type: "password", autocomplete: "current-password", required: true });
+  const emailForm = h("form", { class: "form" },
+    h("p", { class: "muted" }, emailStatus),
+    h("div", null, h("label", { for: "em-a" }, "New email address"), emailAddress),
+    h("div", null, h("label", { for: "em-p" }, "Confirm with your current password"), emailPassword),
+    h("button", { class: "btn", type: "submit" }, "Send verification link"));
+  emailForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      state.user = await post("/me/email", { email: emailAddress.value, current_password: emailPassword.value });
+      toast("Verification link sent if email delivery is configured.");
+      render();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+
+  const resendVerification = (!state.user.email_verified || state.user.pending_email)
+    ? h("button", { class: "btn small", type: "button", onclick: run(
+        () => post("/auth/email-verification/request"),
+        "A fresh verification link was requested.") }, "Resend verification email")
+    : null;
 
   const password = h("form", { class: "form" },
     h("div", null, h("label", { for: "pw-c" }, "Current password"), input("pw-c", { type: "password", autocomplete: "current-password" })),
@@ -168,7 +196,9 @@ export async function settings({ render, navigate }) {
   }, null));
 
   return h("div", { class: "stack" }, h("h1", null, "Settings"),
-    h("h2", null, "Profile"), profile, h("h2", null, "Password"), password,
+    h("h2", null, "Profile"), profile,
+    h("h2", null, "Email address"), emailForm, resendVerification,
+    h("h2", null, "Password"), password,
     h("h2", null, "Appearance"), h("div", { class: "form" }, h("label", { for: "th" }, "Theme"), theme),
     h("h2", null, "Your own infrastructure"),
     h("p", { class: "muted" }, "Saved servers are configuration only. Eco does not deploy to them or send your data to them yet, and Orb-hosted services do not exist yet."),
