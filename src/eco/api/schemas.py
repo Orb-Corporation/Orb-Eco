@@ -265,8 +265,13 @@ class InfraIn(BaseModel):
     @classmethod
     def _url(cls, v: str) -> str:
         v = v.strip()
-        parsed = urlsplit(v)
-        if (parsed.scheme.lower() != "https" or not parsed.hostname
+        try:
+            parsed = urlsplit(v)
+            hostname = parsed.hostname
+            parsed.port
+        except ValueError as exc:
+            raise ValueError("Endpoint must be a valid https:// URL.") from exc
+        if (parsed.scheme.lower() != "https" or not hostname
                 or parsed.username is not None or parsed.password is not None):
             raise ValueError("Endpoint must be a valid https:// URL without embedded credentials.")
         return v
