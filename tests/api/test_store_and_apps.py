@@ -87,3 +87,48 @@ def test_reviews_require_workspace_membership(client, user):
     assert client.put("/api/store/apps/libreoffice/reviews", json={"rating": 4, "body": "ok"}).status_code == 200
     assert client.get("/api/store/apps/libreoffice").json()["rating_average"] == 4.0
     assert client.put("/api/store/apps/libreoffice/reviews", json={"rating": 9}).status_code == 422
+
+
+def test_update_is_not_reported_or_marked_without_real_adapter_update(client, user):
+    _integrated_app(client)
+
+    class Adapter:
+        app_id = "demo-app"
+        def on_install(self, user_id): pass
+        def on_uninstall(self, user_id): pass
+        def launch_route(self, user_id): return "/demo"
+        def health(self): return True, "ok"
+
+    registry.register(Adapter())
+    assert client.post("/api/apps/demo-app/install").status_code == 201
+
+    from eco.core.manifest import AppManifest
+    from eco.db import get_sessionmaker
+    from eco.services.catalog import upsert_manifest
+    manifest = AppManifest.from_dict(dict(
+        id="demo-app", name="Demo", version="2.0", source="orb_official",
+        availability="integrated", summary="s", publisher="Orb"))
+    with get_sessionmaker()() as db:
+        upsert_manifest(db, manifest)
+        db.commit()
+
+    installed = client.get("/api/apps").json()[0]
+    assert installed["installed_version"] == "1.0"
+    assert installed["update_available"] is False
+    assert client.post("/api/apps/demo-app/update").status_code == 501
+    assert client.get("/api/apps").json()[0]["installed_version"] == "1.0"
+
+
+def test_external_apps_cannot_receive_eco_core_permission_grants(client, user):
+    from eco.core.manifest import AppManifest
+    from eco.db import get_sessionmaker
+    from eco.services.catalog import upsert_manifest
+    manifest = AppManifest.from_dict(dict(
+        id="external-tool", name="External Tool", version="1.0", source="external",
+        availability="external", summary="s", publisher="Vendor",
+        launch_url="https://example.org/", permissions=["files.read"]))
+    with get_sessionmaker()() as db:
+        upsert_manifest(db, manifest)
+        db.commit()
+    assert client.post("/api/apps/external-tool/install").status_code == 201
+    assert client.put("/api/apps/external-tool/grants", json={"scopes": ["files.read"]}).status_code == 409
