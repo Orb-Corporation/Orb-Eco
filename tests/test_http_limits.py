@@ -53,7 +53,7 @@ def test_content_length_submission_limit_is_checked_before_reading():
         async def app(scope, receive, send):
             raise AssertionError("Oversized requests must not reach the endpoint.")
 
-        middleware = SubmissionBodyLimitMiddleware(app, max_bytes=10)
+        middleware = ApiBodyLimitMiddleware(app, submission_max_bytes=10)
         await middleware(
             {
                 "type": "http",
