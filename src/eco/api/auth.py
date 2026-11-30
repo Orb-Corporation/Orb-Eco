@@ -1,0 +1,161 @@
+"""Eco ID: registration, sign-in, profile, password management and recovery."""
+from __future__ import annotations
+
+from datetime import timedelta
+from functools import lru_cache
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from eco.api import schemas as s
+from eco.api.deps import (clear_session_cookie, current_session, current_user, set_session_cookie,
+                          start_session)
+from eco.config import get_settings
+from eco.db import get_db
+from eco.models import RecoveryToken, SessionRow, User, as_utc, utcnow
+from eco.security import sessions
+from eco.security.passwords import (WeakPasswordError, hash_password, needs_rehash, verify_password)
+from eco.security.ratelimit import FailureLimiter
+from eco.services.mail import get_mailer
+
+router = APIRouter(prefix="/api", tags=["eco-id"])
+limiter = FailureLimiter(max_failures=5, window_seconds=900)
+RECOVERY_TTL = timedelta(minutes=30)
+
+
+@lru_cache
+def _dummy_hash() -> str:
+    return hash_password("timing-equaliser-password")
+
+
+def user_out(u: User) -> s.UserOut:
+    return s.UserOut(id=u.id, username=u.username, email=u.email, display_name=u.display_name,
+                     is_admin=u.is_admin, created_at=u.created_at)
+
+
+def _hash(password: str) -> str:
+    try:
+        return hash_password(password)
+    except WeakPasswordError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@router.post("/auth/register", response_model=s.AuthOut, status_code=201)
+def register(body: s.RegisterIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    taken = db.scalar(select(User.id).where(or_(User.username == body.username, User.email == body.email)))
+    if taken:
+        raise HTTPException(409, "That username or email is already in use.")
+    user = User(username=body.username, email=body.email,
+                display_name=(body.display_name or body.username).strip(),
+                password_hash=_hash(body.password))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "That username or email is already in use.")
+    raw = start_session(db, user, request)
+    set_session_cookie(response, raw)
+    return s.AuthOut(token=raw, user=user_out(user))
+
+
+@router.post("/auth/login", response_model=s.AuthOut)
+def login(body: s.LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    ident = body.identifier.strip().lower()
+    key = f"{request.client.host if request.client else '-'}|{ident}"
+    if limiter.is_blocked(key):
+        raise HTTPException(429, "Too many failed attempts. Try again in a few minutes.")
+    user = db.scalar(select(User).where(or_(User.username == ident, User.email == ident)))
+    # Always run one hash verification so timing does not reveal whether the account exists.
+    valid = verify_password(body.password, user.password_hash if user else _dummy_hash())
+    if not (user and valid and user.is_active):
+        limiter.record_failure(key)
+        raise HTTPException(401, "Invalid username, email or password.")
+    limiter.reset(key)
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(body.password)
+        db.commit()
+    raw = start_session(db, user, request)
+    set_session_cookie(response, raw)
+    return s.AuthOut(token=raw, user=user_out(user))
+
+
+@router.post("/auth/logout", status_code=204)
+def logout(response: Response, row: SessionRow = Depends(current_session), db: Session = Depends(get_db)):
+    row.revoked = True
+    db.commit()
+    clear_session_cookie(response)
+
+
+@router.get("/me", response_model=s.UserOut)
+def me(user: User = Depends(current_user)):
+    return user_out(user)
+
+
+@router.patch("/me", response_model=s.UserOut)
+def update_profile(body: s.ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if body.display_name is not None:
+        user.display_name = body.display_name.strip()
+    if body.email is not None and body.email != user.email:
+        if db.scalar(select(User.id).where(User.email == body.email)):
+            raise HTTPException(409, "That email is already in use.")
+        user.email = body.email
+    db.commit()
+    return user_out(user)
+
+
+@router.post("/me/password", status_code=204)
+def change_password(body: s.PasswordChangeIn, user: User = Depends(current_user),
+                    row: SessionRow = Depends(current_session), db: Session = Depends(get_db)):
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(403, "Current password is incorrect.")
+    user.password_hash = _hash(body.new_password)
+    db.execute(update(SessionRow).where(SessionRow.user_id == user.id, SessionRow.id != row.id)
+               .values(revoked=True))
+    db.commit()
+
+
+@router.delete("/me", status_code=204)
+def delete_account(body: s.DeleteAccountIn, response: Response, user: User = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(403, "Password is incorrect.")
+    db.delete(user)   # cascades remove sessions, workspace, grants, reviews, targets
+    db.commit()
+    clear_session_cookie(response)
+
+
+@router.post("/auth/recovery/request", status_code=202)
+def recovery_request(body: s.RecoveryRequestIn, db: Session = Depends(get_db)):
+    """Always answers 202 so the response never reveals whether an account exists."""
+    ident = body.identifier.strip().lower()
+    user = db.scalar(select(User).where(or_(User.username == ident, User.email == ident)))
+    if user and user.is_active:
+        raw, digest = sessions.new_token()
+        db.add(RecoveryToken(user_id=user.id, token_digest=digest, expires_at=utcnow() + RECOVERY_TTL))
+        db.commit()
+        settings = get_settings()
+        # The token travels in the URL fragment so it never reaches server logs.
+        link = f"{settings.base_url.rstrip('/')}/#/reset?token={raw}"
+        try:
+            get_mailer(settings).send_recovery(user.email, link)
+        except Exception:
+            pass  # delivery failure must not change the response
+    return {"detail": "If that account exists, a recovery message has been sent."}
+
+
+@router.post("/auth/recovery/confirm", status_code=204)
+def recovery_confirm(body: s.RecoveryConfirmIn, db: Session = Depends(get_db)):
+    token = db.scalar(select(RecoveryToken).where(RecoveryToken.token_digest == sessions.digest(body.token)))
+    if token is None or token.used or as_utc(token.expires_at) < utcnow():
+        raise HTTPException(400, "This recovery link is invalid or has expired.")
+    user = db.get(User, token.user_id)
+    if user is None:
+        raise HTTPException(400, "This recovery link is invalid or has expired.")
+    user.password_hash = _hash(body.new_password)
+    token.used = True
+    db.execute(update(SessionRow).where(SessionRow.user_id == user.id).values(revoked=True))
+    db.execute(delete(RecoveryToken).where(RecoveryToken.user_id == user.id, RecoveryToken.used.is_(False)))
+    db.commit()

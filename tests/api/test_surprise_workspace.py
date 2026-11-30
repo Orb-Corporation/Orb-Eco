@@ -1,0 +1,57 @@
+def test_recommend_uses_real_metadata(client):
+    r = client.post("/api/surprise/recommend", json={"audience": "education", "needs": ["documents"]}).json()
+    assert [i["app"]["id"] for i in r["items"]] == ["libreoffice"]
+    assert client.post("/api/surprise/recommend", json={"audience": "manufacturing"}).json()["items"] == []
+
+
+def test_apply_requires_approval_and_sign_in(client, user):
+    assert client.post("/api/surprise/apply", json={"approved": False, "app_ids": ["libreoffice"]}).status_code == 422
+    r = client.post("/api/surprise/apply", json={"approved": True, "app_ids": ["libreoffice", "orboffice", "ghost"]})
+    by_id = {x["app_id"]: x["status"] for x in r.json()}
+    assert by_id == {"libreoffice": "added", "orboffice": "skipped", "ghost": "skipped"}
+    assert client.get("/api/apps").json()[0]["granted_scopes"] == []     # no permissions granted
+
+
+def test_apply_anonymous_rejected(client):
+    assert client.post("/api/surprise/apply", json={"approved": True, "app_ids": ["libreoffice"]}).status_code == 401
+
+
+def test_workspace_favorites_order_prefs_and_honest_integrations(client, user):
+    client.post("/api/apps/libreoffice/install")
+    assert client.put("/api/workspace/favorites/libreoffice").status_code == 204
+    assert client.put("/api/workspace/favorites/aegis").status_code == 404
+    assert client.put("/api/workspace/order", json={"app_ids": ["aegis"]}).status_code == 422
+    client.post("/api/apps/libreoffice/launch")
+    ws = client.get("/api/workspace").json()
+    assert ws["favorites"] == ["libreoffice"] and ws["recent"] == ["libreoffice"]
+    assert {i["state"] for i in ws["integrations"]} == {"not_connected"}
+    assert client.put("/api/workspace/preferences", json={"theme": "dark", "layout": "list"}).status_code == 200
+    assert client.get("/api/workspace/preferences").json() == {"theme": "dark", "layout": "list"}
+
+
+def test_infra_targets_need_https_and_are_private(client, user, make_user):
+    assert client.post("/api/infra/targets", json={"name": "x", "endpoint": "http://insecure"}).status_code == 422
+    t = client.post("/api/infra/targets", json={"name": "home", "endpoint": "https://eco.example.org"}).json()
+    client.post("/api/auth/logout")
+    make_user("grace")
+    assert client.get("/api/infra/targets").json() == []
+    assert client.request("DELETE", f"/api/infra/targets/{t['id']}").status_code == 404
+
+
+def test_submission_review_flow(client, user, make_user):
+    manifest = dict(id="my-tool", name="My Tool", version="1.0", availability="external", summary="s",
+                    publisher="Ada", launch_url="https://example.org/", verified=True)
+    r = client.post("/api/submissions", json={"manifest": manifest})
+    assert r.status_code == 201                      # 'verified' is forced to False, never self-declared
+    assert client.get("/api/store/apps/my-tool").status_code == 404   # not published yet
+    assert client.post(f"/api/admin/submissions/{r.json()['id']}/review", json={"decision": "approve"}).status_code == 403
+    from eco.db import get_sessionmaker
+    from eco.models import User
+    from sqlalchemy import select
+    with get_sessionmaker()() as db:
+        db.scalar(select(User).where(User.username == "ada")).is_admin = True
+        db.commit()
+    ok = client.post(f"/api/admin/submissions/{r.json()['id']}/review", json={"decision": "approve"})
+    assert ok.status_code == 200
+    detail = client.get("/api/store/apps/my-tool").json()
+    assert detail["source"] == "community" and detail["verified"] is False

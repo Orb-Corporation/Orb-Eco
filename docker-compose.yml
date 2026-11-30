@@ -1,0 +1,25 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: eco
+      POSTGRES_DB: eco
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes: ["eco-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eco"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      ECO_ENVIRONMENT: production
+      ECO_DATABASE_URL: postgresql+psycopg://eco:${POSTGRES_PASSWORD}@db:5432/eco
+      ECO_SECURE_COOKIES: ${ECO_SECURE_COOKIES:-true}
+      ECO_BASE_URL: ${ECO_BASE_URL:?Set ECO_BASE_URL in .env}
+      ECO_SMTP_HOST: ${ECO_SMTP_HOST:-}
+    ports: ["8000:8000"]
+volumes:
+  eco-db:

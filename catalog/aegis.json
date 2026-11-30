@@ -1,0 +1,16 @@
+{
+  "id": "aegis",
+  "name": "AEGIS",
+  "version": "unreleased",
+  "source": "orb_official",
+  "availability": "listed_only",
+  "publisher": "Orb",
+  "summary": "Security-related Orb project. Its integration interface has not been inspected yet, so it is listed but not installable.",
+  "categories": [
+    "security"
+  ],
+  "capabilities": [
+    "security"
+  ],
+  "repository_url": "https://github.com/YunaBugendai/Aegis"
+}

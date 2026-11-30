@@ -1,0 +1,17 @@
+{
+  "id": "orboffice",
+  "name": "OrbOffice",
+  "version": "unreleased",
+  "source": "orb_official",
+  "availability": "listed_only",
+  "publisher": "Orb",
+  "summary": "Planned native office solution for Eco. Not available yet; LibreOffice is the external option until it is ready.",
+  "categories": [
+    "office",
+    "productivity"
+  ],
+  "capabilities": [
+    "office"
+  ],
+  "repository_url": "https://github.com/YunaBugendai/OrbOffice"
+}

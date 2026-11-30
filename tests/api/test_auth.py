@@ -1,0 +1,67 @@
+from conftest import PASSWORD
+
+
+def test_register_sets_session_and_me_works(client, user):
+    assert client.get("/api/me").json()["username"] == "ada"
+    assert user["token"]
+
+
+def test_duplicate_username_or_email_rejected(client, user, make_user):
+    r = client.post("/api/auth/register", json={"username": "ADA", "email": "other@example.org", "password": PASSWORD})
+    assert r.status_code == 409
+
+
+def test_weak_password_rejected(client):
+    r = client.post("/api/auth/register", json={"username": "bob", "email": "bob@example.org", "password": "short"})
+    assert r.status_code == 422
+
+
+def test_login_wrong_password_then_rate_limited(client, user):
+    client.post("/api/auth/logout")
+    for _ in range(5):
+        assert client.post("/api/auth/login", json={"identifier": "ada", "password": "nope-nope-nope"}).status_code == 401
+    assert client.post("/api/auth/login", json={"identifier": "ada", "password": PASSWORD}).status_code == 429
+
+
+def test_login_by_email_and_logout_revokes_session(client, user):
+    client.post("/api/auth/logout")
+    assert client.get("/api/me").status_code == 401
+    r = client.post("/api/auth/login", json={"identifier": "ada@example.org", "password": PASSWORD})
+    assert r.status_code == 200
+    token = r.json()["token"]
+    client.post("/api/auth/logout")
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_unsafe_request_without_client_header_is_blocked(client, user):
+    r = client.post("/api/auth/logout", headers={"X-Eco-Client": ""})
+    assert r.status_code == 403
+
+
+def test_password_change_revokes_other_sessions(client, user):
+    other = client.post("/api/auth/login", json={"identifier": "ada", "password": PASSWORD}).json()["token"]
+    r = client.post("/api/me/password", json={"current_password": PASSWORD, "new_password": "another long password"})
+    assert r.status_code == 204
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {other}"}).status_code == 401
+    assert client.get("/api/me").status_code == 200
+
+
+def test_recovery_flow(client, user, monkeypatch):
+    sent = []
+    class Capture:
+        def send_recovery(self, to, link): sent.append((to, link))
+    monkeypatch.setattr("eco.api.auth.get_mailer", lambda settings: Capture())
+    assert client.post("/api/auth/recovery/request", json={"identifier": "nobody"}).status_code == 202
+    assert sent == []
+    assert client.post("/api/auth/recovery/request", json={"identifier": "ada"}).status_code == 202
+    token = sent[0][1].split("token=")[1]
+    assert client.post("/api/auth/recovery/confirm", json={"token": token, "new_password": "brand new password"}).status_code == 204
+    assert client.post("/api/auth/recovery/confirm", json={"token": token, "new_password": "brand new password"}).status_code == 400
+    client.post("/api/auth/logout")
+    assert client.post("/api/auth/login", json={"identifier": "ada", "password": "brand new password"}).status_code == 200
+
+
+def test_delete_account(client, user):
+    assert client.request("DELETE", "/api/me", json={"password": "wrong wrong wrong"}).status_code == 403
+    assert client.request("DELETE", "/api/me", json={"password": PASSWORD}).status_code == 204
+    assert client.get("/api/me").status_code == 401

@@ -1,0 +1,89 @@
+from eco.integrations import registry
+
+
+def test_store_lists_only_real_catalog(client):
+    page = client.get("/api/store/apps").json()
+    assert {a["id"] for a in page["items"]} == {"libreoffice", "orboffice", "aegis", "spes", "flow"}
+    assert client.get("/api/store/apps", params={"q": "libre"}).json()["total"] == 1
+    assert client.get("/api/store/apps", params={"availability": "listed_only"}).json()["total"] == 4
+    assert client.get("/api/store/apps", params={"q": "%"}).json()["total"] == 0   # wildcard is escaped
+    assert client.get("/api/store/apps/nope").status_code == 404
+
+
+def test_listed_only_cannot_be_installed(client, user):
+    r = client.post("/api/apps/orboffice/install")
+    assert r.status_code == 409
+
+
+def test_external_app_is_linked_not_installed(client, user):
+    r = client.post("/api/apps/libreoffice/install")
+    assert r.status_code == 201
+    body = r.json()
+    assert body["state"] == "linked" and body["installed_version"] is None
+    assert client.post("/api/apps/libreoffice/install").status_code == 201   # idempotent
+    launch = client.post("/api/apps/libreoffice/launch").json()
+    assert launch == {"mode": "external", "url": "https://www.libreoffice.org/", "route": None}
+    assert client.delete("/api/apps/libreoffice").status_code == 204
+    assert client.get("/api/apps").json() == []
+
+
+def test_requires_sign_in(client):
+    assert client.post("/api/apps/libreoffice/install").status_code == 401
+
+
+def _integrated_app(client):
+    from eco.core.manifest import AppManifest
+    from eco.db import get_sessionmaker
+    from eco.services.catalog import upsert_manifest
+    m = AppManifest.from_dict(dict(id="demo-app", name="Demo", version="1.0", source="orb_official",
+                                   availability="integrated", summary="s", publisher="Orb",
+                                   permissions=["files.read"]))
+    with get_sessionmaker()() as db:
+        upsert_manifest(db, m)
+        db.commit()
+
+
+def test_integrated_app_needs_a_registered_adapter(client, user):
+    _integrated_app(client)
+    assert client.post("/api/apps/demo-app/install").status_code == 409
+
+    class Adapter:
+        app_id = "demo-app"
+        installed = []
+        def on_install(self, user_id): self.installed.append(user_id)
+        def on_uninstall(self, user_id): pass
+        def launch_route(self, user_id): return "/demo"
+        def health(self): return True, "ok"
+    adapter = Adapter()
+    registry.register(adapter)
+    r = client.post("/api/apps/demo-app/install")
+    assert r.status_code == 201 and r.json()["state"] == "enabled" and r.json()["installed_version"] == "1.0"
+    assert adapter.installed
+    assert client.post("/api/apps/demo-app/launch").json()["mode"] == "integrated"
+
+
+def test_grants_only_declared_scopes_and_cleared_on_remove(client, user):
+    _integrated_app(client)
+
+    class Adapter:
+        app_id = "demo-app"
+        def on_install(self, u): pass
+        def on_uninstall(self, u): pass
+        def launch_route(self, u): return "/demo"
+        def health(self): return True, "ok"
+    registry.register(Adapter())
+    client.post("/api/apps/demo-app/install")
+    assert client.put("/api/apps/demo-app/grants", json={"scopes": ["files.write"]}).status_code == 422
+    assert client.put("/api/apps/demo-app/grants", json={"scopes": ["files.read"]}).json() == ["files.read"]
+    assert client.get("/api/apps").json()[0]["granted_scopes"] == ["files.read"]
+    client.delete("/api/apps/demo-app")
+    client.post("/api/apps/demo-app/install")
+    assert client.get("/api/apps").json()[0]["granted_scopes"] == []
+
+
+def test_reviews_require_workspace_membership(client, user):
+    assert client.put("/api/store/apps/libreoffice/reviews", json={"rating": 5}).status_code == 403
+    client.post("/api/apps/libreoffice/install")
+    assert client.put("/api/store/apps/libreoffice/reviews", json={"rating": 4, "body": "ok"}).status_code == 200
+    assert client.get("/api/store/apps/libreoffice").json()["rating_average"] == 4.0
+    assert client.put("/api/store/apps/libreoffice/reviews", json={"rating": 9}).status_code == 422

@@ -1,0 +1,36 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from eco.services.catalog_files import CatalogError, load_manifests
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class CatalogFileTests(unittest.TestCase):
+    def test_shipped_catalog_is_valid_and_honest(self):
+        manifests = {m.id: m for m in load_manifests(ROOT / "catalog")}
+        self.assertEqual(manifests["libreoffice"].availability.value, "external")
+        for app_id in ("orboffice", "aegis", "spes", "flow"):
+            self.assertEqual(manifests[app_id].availability.value, "listed_only")
+        self.assertTrue(all(not m.verified for m in manifests.values()))
+
+    def test_invalid_file_reports_filename(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "bad.json").write_text(json.dumps({"id": "Bad Id"}))
+            with self.assertRaises(CatalogError) as ctx:
+                load_manifests(Path(d))
+            self.assertIn("bad.json", str(ctx.exception))
+
+    def test_unknown_dependency_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "a.json").write_text(json.dumps(dict(
+                id="aa", name="A", version="1", source="orb_official", availability="listed_only",
+                summary="s", publisher="p", dependencies=["ghost"])))
+            with self.assertRaises(CatalogError):
+                load_manifests(Path(d))
+
+
+if __name__ == "__main__":
+    unittest.main()

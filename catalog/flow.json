@@ -1,0 +1,10 @@
+{
+  "id": "flow",
+  "name": "Flow",
+  "version": "unreleased",
+  "source": "orb_official",
+  "availability": "listed_only",
+  "publisher": "Orb",
+  "summary": "Orb project. Its capabilities and integration requirements have not been verified yet, so it is listed but not installable.",
+  "repository_url": "https://github.com/Orb-Corporation/Flow"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "spes",
+  "name": "Spes",
+  "version": "unreleased",
+  "source": "orb_official",
+  "availability": "listed_only",
+  "publisher": "Orb",
+  "summary": "Orb project whose independent development is paused. Listed as a future integration point; not installable.",
+  "repository_url": "https://github.com/YunaBugendai/Spes"
+}

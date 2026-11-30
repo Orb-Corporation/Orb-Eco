@@ -1,0 +1,30 @@
+{
+  "id": "libreoffice",
+  "name": "LibreOffice",
+  "version": "unmanaged",
+  "source": "external",
+  "availability": "external",
+  "publisher": "The Document Foundation",
+  "summary": "Free office suite for documents, spreadsheets and presentations. Runs independently; Eco only keeps a shortcut and opens its website. Install it from the vendor first.",
+  "categories": [
+    "office",
+    "productivity"
+  ],
+  "audiences": [
+    "education",
+    "freelancing",
+    "personal-productivity",
+    "small-business",
+    "finance",
+    "retail",
+    "digital-agencies"
+  ],
+  "capabilities": [
+    "office",
+    "documents",
+    "spreadsheets",
+    "presentations"
+  ],
+  "website_url": "https://www.libreoffice.org/",
+  "launch_url": "https://www.libreoffice.org/"
+}
