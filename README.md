@@ -73,7 +73,7 @@ web/                   responsive web client
 
 - scrypt password hashes; only SHA-256 digests of session and recovery tokens are stored.
 - HttpOnly, SameSite=Strict session cookie; the browser receives no raw bearer token. State-changing requests need `X-Eco-Client` for cookie sessions or a Bearer token for non-browser clients.
-- Login, registration, recovery and recovery-confirm attempts are rate limited in memory per process. Add a shared proxy/Redis limiter for multi-worker or horizontally scaled deployments.
+- Login, registration, recovery, recovery-confirm and email-verification attempts are rate limited in memory per process. Add a shared proxy/Redis limiter for multi-worker or horizontally scaled deployments.
 - Email addresses use a single-use, 24-hour verification link. Email changes keep the old address active until the new address is verified. Password recovery is sent only to verified email addresses; recovery tokens expire in 30 minutes and links use the URL fragment.
 - Eco stores explicit per-app scope choices and validates them against each manifest. Runtime enforcement, delegated tokens and cross-app authorization are not implemented yet; do not use stored grants as a security boundary.
 - Community submissions are limited to 64 KiB, ten attempts per account per hour, and five pending submissions per user. Manifests are validated against the full dependency graph, forced to `verified=false`, and published only after an admin reviews the full manifest in the Review screen.
