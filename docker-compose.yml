@@ -20,6 +20,10 @@ services:
       ECO_SECURE_COOKIES: ${ECO_SECURE_COOKIES:-true}
       ECO_BASE_URL: ${ECO_BASE_URL:?Set ECO_BASE_URL in .env}
       ECO_SMTP_HOST: ${ECO_SMTP_HOST:-}
+      ECO_SMTP_PORT: ${ECO_SMTP_PORT:-587}
+      ECO_SMTP_USER: ${ECO_SMTP_USER:-}
+      ECO_SMTP_PASSWORD: ${ECO_SMTP_PASSWORD:-}
+      ECO_SMTP_FROM: ${ECO_SMTP_FROM:-no-reply@localhost}
     ports: ["8000:8000"]
 volumes:
   eco-db:
