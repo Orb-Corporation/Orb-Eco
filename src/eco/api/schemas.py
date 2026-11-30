@@ -114,6 +114,18 @@ class AuthOut(BaseModel):
     user: UserOut
 
 
+class SessionOut(BaseModel):
+    id: int
+    created_at: datetime
+    last_seen_at: datetime
+    user_agent: str | None
+    current: bool
+
+
+class SessionsRevokedOut(BaseModel):
+    revoked: int
+
+
 class AppOut(BaseModel):
     id: str
     name: str
