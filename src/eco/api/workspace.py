@@ -39,9 +39,14 @@ def integration_status(db: Session) -> list[dict]:
         adapter = registry.get(row.id)
         if adapter is not None:
             try:
-                healthy, detail = adapter.health()
+                result = adapter.health()
+                if (not isinstance(result, tuple) or len(result) != 2
+                        or not isinstance(result[0], bool) or not isinstance(result[1], str)):
+                    raise ValueError("Adapter health response must be (bool, str).")
+                healthy, detail = result
                 status.append({"app_id": row.id, "name": row.name,
-                               "state": "connected" if healthy else "unhealthy", "detail": detail})
+                               "state": "connected" if healthy else "unhealthy",
+                               "detail": detail[:256]})
             except Exception:
                 log.exception("Integration health check failed for app %s", row.id)
                 status.append({"app_id": row.id, "name": row.name, "state": "unhealthy",
