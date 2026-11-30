@@ -163,3 +163,34 @@ def test_admin_rechecks_dependency_graph_before_approval(client, user):
     assert review.status_code == 422
     assert "dependency cycle" in review.json()["detail"]
     assert len(client.get("/api/admin/submissions").json()) == 1
+
+
+def test_duplicate_pending_app_ids_cannot_publish_twice(client, user):
+    from eco.db import get_sessionmaker
+    from eco.models import User
+    from sqlalchemy import select
+
+    first = client.post("/api/submissions", json={
+        "manifest": _community_manifest("same-app-id")
+    })
+    second = client.post("/api/submissions", json={
+        "manifest": _community_manifest("same-app-id")
+    })
+    assert first.status_code == 201 and second.status_code == 201
+
+    with get_sessionmaker()() as db:
+        db.scalar(select(User).where(User.username == "ada")).is_admin = True
+        db.commit()
+
+    first_review = client.post(
+        f"/api/admin/submissions/{first.json()['id']}/review",
+        json={"decision": "approve"},
+    )
+    assert first_review.status_code == 200
+
+    second_review = client.post(
+        f"/api/admin/submissions/{second.json()['id']}/review",
+        json={"decision": "approve"},
+    )
+    assert second_review.status_code == 409
+    assert len(client.get("/api/admin/submissions").json()) == 1
