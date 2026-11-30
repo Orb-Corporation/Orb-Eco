@@ -66,12 +66,6 @@ class ProfileIn(BaseModel):
     def _dn(cls, v):
         return _display_name(v)
 
-    @field_validator("email")
-    @classmethod
-    def _e(cls, v):
-        return None if v is None else _email(v)
-
-
 class EmailChangeIn(BaseModel):
     email: str
     current_password: str = Field(min_length=1, max_length=256)
