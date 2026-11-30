@@ -157,11 +157,7 @@ def me(user: User = Depends(current_user)):
 def update_profile(body: s.ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if body.display_name is not None:
         user.display_name = body.display_name
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(409, "That email is already in use.")
+    db.commit()
     return user_out(user)
 
 
@@ -173,6 +169,10 @@ def change_email(body: s.EmailChangeIn, request: Request,
         raise HTTPException(401, "Sign in to continue.")
     if not verify_password(body.current_password, account.password_hash):
         raise HTTPException(403, "Current password is incorrect.")
+    key = _client_key(request, "email-verification", str(user.id))
+    if email_verification_limiter.is_blocked(key):
+        raise HTTPException(429, "Too many verification messages. Try again later.")
+    email_verification_limiter.record_attempt(key)
 
     collision = db.scalar(select(User.id).where(
         User.id != account.id,
