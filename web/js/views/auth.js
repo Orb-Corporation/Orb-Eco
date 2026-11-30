@@ -94,4 +94,3 @@ export async function verifyEmail({ query }) {
       h("a", { href: "#/login" }, "Sign in"));
   }
 }
-\n
