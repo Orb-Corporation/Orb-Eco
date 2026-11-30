@@ -1,6 +1,8 @@
 """Eco Store: catalog browsing, details, reviews and developer submissions."""
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -14,6 +16,8 @@ from eco.models import AppRow, AppTag, Review, Submission, User, UserApp, utcnow
 from eco.services.catalog import upsert_manifest
 
 router = APIRouter(prefix="/api", tags=["store"])
+MAX_PENDING_SUBMISSIONS_PER_USER = 5
+MAX_SUBMISSION_BYTES = 64 * 1024
 
 
 def _like(q: str) -> str:
@@ -111,6 +115,14 @@ def upsert_review(app_id: str, body: s.ReviewIn, user: User = Depends(current_us
 
 @router.post("/submissions", response_model=s.SubmissionOut, status_code=201)
 def submit(body: s.SubmissionIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    payload_size = len(json.dumps(body.manifest, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    if payload_size > MAX_SUBMISSION_BYTES:
+        raise HTTPException(413, "Application manifests must be 64 KiB or smaller.")
+    pending_count = db.scalar(select(func.count()).select_from(Submission).where(
+        Submission.user_id == user.id, Submission.status == "pending")) or 0
+    if pending_count >= MAX_PENDING_SUBMISSIONS_PER_USER:
+        raise HTTPException(429, "You already have five applications waiting for review.")
+
     incoming = dict(body.manifest, source=Source.COMMUNITY.value, verified=False)
     try:
         manifest = AppManifest.from_dict(incoming)
