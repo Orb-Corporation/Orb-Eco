@@ -140,3 +140,53 @@ export async function settings({ render, navigate }) {
       h("button", { class: "btn small danger", onclick: run(() => del(`/infra/targets/${t.id}`)) }, "Remove")))) : null,
     targetForm, h("h2", null, "Delete account"), del_);
 }
+
+
+export async function adminReview({ render }) {
+  const submissions = await get("/admin/submissions");
+  if (!submissions.length) {
+    return h("div", { class: "stack" },
+      h("h1", null, "Submission review"),
+      h("p", { class: "muted" }, "There are no applications waiting for review."));
+  }
+
+  const cards = submissions.map((item) => {
+    const note = h("textarea", {
+      rows: 3,
+      maxlength: 2000,
+      placeholder: "Review note (optional)",
+      "aria-label": `Review note for ${item.app_id}`
+    });
+    const status = h("p", { class: "muted", "aria-live": "polite" });
+    const decide = async (decision) => {
+      const verb = decision === "approve" ? "approve" : "reject";
+      if (!window.confirm(`Are you sure you want to ${verb} ${item.app_id}?`)) return;
+      try {
+        await post(`/admin/submissions/${item.id}/review`, { decision, note: note.value });
+        toast(`${item.app_id} ${decision === "approve" ? "approved" : "rejected"}.`);
+        render();
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    };
+    return h("article", { class: "card stack" },
+      h("div", { class: "row between" },
+        h("div", null, h("h3", null, item.app_id),
+          h("p", { class: "muted" }, `Submitted by ${item.submitted_by} · ${new Date(item.created_at).toLocaleString()}`)),
+        h("span", { class: "badge" }, "Pending")),
+      h("p", null, item.manifest.summary || "No summary provided."),
+      h("details", null,
+        h("summary", null, "Inspect application manifest"),
+        h("pre", { class: "manifest-preview" }, JSON.stringify(item.manifest, null, 2))),
+      h("div", null, h("label", null, "Review note"), note),
+      status,
+      h("div", { class: "row" },
+        h("button", { class: "btn primary", onclick: () => decide("approve") }, "Approve and publish"),
+        h("button", { class: "btn", onclick: () => decide("reject") }, "Reject")));
+  });
+  return h("div", { class: "stack" },
+    h("div", { class: "row between" }, h("h1", null, "Submission review"),
+      h("span", { class: "badge" }, `${submissions.length} pending`)),
+    h("p", { class: "muted" }, "Review each manifest before publishing. Approval does not mark an application as verified."),
+    h("div", { class: "list" }, ...cards));
+}
