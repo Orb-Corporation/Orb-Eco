@@ -13,7 +13,8 @@ class CatalogFileTests(unittest.TestCase):
     def test_shipped_catalog_is_valid_and_honest(self):
         manifests = {m.id: m for m in load_manifests(ROOT / "catalog")}
         self.assertEqual(manifests["libreoffice"].availability.value, "external")
-        for app_id in ("orboffice", "aegis", "spes", "flow"):
+        self.assertEqual(manifests["orboffice"].availability.value, "external")
+        for app_id in ("aegis", "spes", "flow"):
             self.assertEqual(manifests[app_id].availability.value, "listed_only")
         self.assertTrue(all(not m.verified for m in manifests.values()))
 
