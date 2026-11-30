@@ -37,8 +37,8 @@ class SmtpMailer:
     def send_verification(self, to: str, link: str) -> None:
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = "Verify your Eco ID email", self.s.smtp_from, to
-        msg.set_content("Use this link within 24 hours to verify your email address:\\n\\n"
-                        f"{link}\\n\\nIf you did not create this account or request this change, "
+        msg.set_content("Use this link within 24 hours to verify your email address:\n\n"
+                        f"{link}\n\nIf you did not create this account or request this change, "
                         "you can ignore this message.")
         with smtplib.SMTP(self.s.smtp_host, self.s.smtp_port, timeout=10) as smtp:
             smtp.starttls(context=ssl.create_default_context())
