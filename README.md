@@ -74,7 +74,7 @@ web/                   responsive web client
 - scrypt password hashes; only SHA-256 digests of session and recovery tokens are stored.
 - HttpOnly, SameSite=Strict session cookie; the browser receives no raw bearer token. State-changing requests need `X-Eco-Client` for cookie sessions or a Bearer token for non-browser clients.
 - Login, registration, recovery and recovery-confirm attempts are rate limited in memory per process. Add a shared proxy/Redis limiter for multi-worker or horizontally scaled deployments.
-- Recovery always answers 202, tokens expire in 30 minutes, and links use the URL fragment.
+- Email addresses use a single-use, 24-hour verification link. Email changes keep the old address active until the new address is verified. Password recovery is sent only to verified email addresses; recovery tokens expire in 30 minutes and links use the URL fragment.
 - Eco stores explicit per-app scope choices and validates them against each manifest. Runtime enforcement, delegated tokens and cross-app authorization are not implemented yet; do not use stored grants as a security boundary.
 - Community submissions are limited to 64 KiB, ten attempts per account per hour, and five pending submissions per user. Manifests are validated against the full dependency graph, forced to `verified=false`, and published only after an admin reviews the full manifest in the Review screen.
 - CSP restricts scripts and styles to the same origin (the Swagger page at `/api/docs` is exempt because it loads from a CDN).
@@ -82,8 +82,7 @@ web/                   responsive web client
 ## Not built yet
 
 OAuth2/OIDC (the token model leaves room for it), Eco Hosting/Sync/Connect, Orb Hosted services,
-real BYOI deployment (targets are stored as configuration only), email verification, and any
-integration adapter for an Orb app.
+real BYOI deployment (targets are stored as configuration only), and any integration adapter for an Orb app.
 
 ## Deploy on Render
 
@@ -102,7 +101,7 @@ its dependencies are available.
   production user data: ephemeral filesystems can be reset during deploys or restarts.
 
 Production startup refuses SQLite and requires PostgreSQL, HTTPS base URLs and Secure cookies.
-SMTP remains optional; without it, password recovery links cannot be delivered and the app logs a warning. In Docker Compose,
+SMTP is optional in development but required in production for email verification and password recovery; without it, verification and recovery links cannot be delivered and the app logs a warning. In Docker Compose,
 the SMTP host, port, username, password and sender are passed through from the environment.
 
 ## Current engineering boundaries
@@ -113,5 +112,7 @@ the SMTP host, port, username, password and sender are passed through from the e
   adapter implements an actual `on_update(user_id, old_version, new_version)` handler.
 - Permission grants are stored only for integrated apps; a full cross-app authorization
   protocol is still future work.
-- The current login/recovery rate limiters are in-memory and per process. Multi-worker or
+- The current login/recovery/verification rate limiters are in-memory and per process. Multi-worker or
   horizontally scaled deployments still need a shared limiter at the proxy or Redis layer.
+- Accounts created before the email-verification migration are marked unverified; users can sign in
+  and request a verification link from Settings, but cannot receive password-recovery mail until verified.
