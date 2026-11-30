@@ -1,7 +1,7 @@
 import { get } from "./api.js";
 import { h, toast } from "./dom.js";
 import { state, applyTheme } from "./state.js";
-import { login, register, recover, reset } from "./views/auth.js";
+import { login, register, recover, reset, verifyEmail } from "./views/auth.js";
 import { home } from "./views/home.js";
 import { storeList, storeDetail } from "./views/store.js";
 import { workspace, applications, settings, adminReview } from "./views/workspace.js";
@@ -14,7 +14,7 @@ const routes = [
   [/^$/, home], [/^store$/, storeList], [/^store\/app\/([a-z0-9-]+)$/, storeDetail],
   [/^workspace$/, workspace], [/^applications$/, applications], [/^settings$/, settings], [/^admin$/, adminReview],
   [/^surprise$/, surprise], [/^login$/, login], [/^register$/, register],
-  [/^recover$/, recover], [/^reset$/, reset],
+  [/^recover$/, recover], [/^reset$/, reset], [/^verify-email$/, verifyEmail],
 ];
 
 function parseHash() {
@@ -35,6 +35,13 @@ function shell(content, path) {
         try { await fetch("/api/auth/logout", { method: "POST", headers: { "X-Eco-Client": "web" } }); } finally { state.user = null; navigate(""); }
       } }, "Sign out")
     : h("a", { class: "btn small", href: "#/login" }, "Sign in");
+  const verificationBanner = state.user && (!state.user.email_verified || state.user.pending_email)
+    ? h("div", { class: "verification-banner", role: "status" },
+        state.user.pending_email
+          ? `Verify ${state.user.pending_email} to complete your email change. Your current address remains active.`
+          : "Verify your email address to enable password recovery.",
+        h("a", { href: "#/settings" }, "Manage email"))
+    : null;
   return h("div", { class: "shell" },
     h("header", { class: "topbar" },
       h("a", { class: "brand", href: "#/", "aria-label": "Orb Eco home" },
@@ -45,6 +52,7 @@ function shell(content, path) {
       nav,
       h("a", { class: "btn orb small", href: "#/surprise" }, "Discover apps"),
       account),
+    verificationBanner,
     h("main", { id: "main", tabindex: "-1" }, content));
 }
 
