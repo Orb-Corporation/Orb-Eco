@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="ECO_", env_file=".env", extra="ignore", populate_by_name=True)
 
     environment: str = "development"            # development | production
-    database_url: str = "sqlite:///./eco_dev.db"  # PostgreSQL in production
+    database_url: str = Field(default="sqlite:///./eco_dev.db", validation_alias=AliasChoices("ECO_DATABASE_URL", "DATABASE_URL"))  # PostgreSQL in production
     secure_cookies: bool = True                 # must be true behind HTTPS
     base_url: str = "http://localhost:8000"      # used in recovery links
     catalog_dir: Path = ROOT / "catalog"
