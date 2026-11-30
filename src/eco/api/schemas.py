@@ -272,7 +272,8 @@ class InfraIn(BaseModel):
         except ValueError as exc:
             raise ValueError("Endpoint must be a valid https:// URL.") from exc
         if (parsed.scheme.lower() != "https" or not hostname
-                or parsed.username is not None or parsed.password is not None):
+                or parsed.username is not None or parsed.password is not None
+                or parsed.query or parsed.fragment):
             raise ValueError("Endpoint must be a valid https:// URL without embedded credentials.")
         return v
 
