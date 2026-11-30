@@ -164,9 +164,15 @@ export async function settings({ render, navigate }) {
   });
 
   const resendVerification = (!state.user.email_verified || state.user.pending_email)
-    ? h("button", { class: "btn small", type: "button", onclick: run(
-        () => post("/auth/email-verification/request"),
-        "A fresh verification link was requested.") }, "Resend verification email")
+    ? h("button", { class: "btn small", type: "button", onclick: async () => {
+        try {
+          const result = await post("/auth/email-verification/request");
+          toast(result.detail);
+          render();
+        } catch (error) {
+          toast(error.message, "error");
+        }
+      } }, "Resend verification email")
     : null;
 
   const password = h("form", { class: "form" },
