@@ -89,6 +89,26 @@ class RecommendTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             recommend(self.catalog, "education", limit=0)
 
+    def test_deep_dependency_chain_is_iterative_and_bounded(self):
+        count = 250
+        cat = []
+        for index in range(count):
+            dependencies = [f"chain-{index + 1:04}"] if index < count - 1 else []
+            cat.append(app(
+                id=f"chain-{index:04}",
+                name=f"Chain {index}",
+                audiences=["education"] if index == 0 else [],
+                dependencies=dependencies,
+            ))
+        pkg = recommend(cat, "education")
+        self.assertEqual(len(pkg.items), 200)
+        self.assertEqual(pkg.items[-1].app.id, "chain-0199")
+        self.assertEqual(pkg.unresolved_dependencies, {"chain-0199": ["chain-0200"]})
+
+    def test_limit_cannot_request_an_unbounded_ranked_set(self):
+        with self.assertRaises(ValueError):
+            recommend(self.catalog, "education", limit=101)
+
     def test_deterministic(self):
         a = recommend(self.catalog, "education", ("documents",))
         b = recommend(list(reversed(self.catalog)), "education", ("documents",))
