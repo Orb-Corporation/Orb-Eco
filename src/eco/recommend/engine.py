@@ -33,8 +33,10 @@ class Package:
 
 def recommend(catalog: list[AppManifest], audience: str, needs: tuple[str, ...] = (),
               limit: int = 8) -> Package:
+    if limit < 1:
+        raise ValueError("limit must be positive")
     audience = audience.strip().lower()
-    needs = tuple(dict.fromkeys(n.strip().lower() for n in needs))
+    needs = tuple(dict.fromkeys(n.strip().lower() for n in needs if n.strip()))
     by_id = {a.id: a for a in catalog}
     package = Package(audience=audience, needs=needs)
 
@@ -64,17 +66,57 @@ def recommend(catalog: list[AppManifest], audience: str, needs: tuple[str, ...] 
     chosen = scored[:limit]
     chosen_ids = {i.app.id for i in chosen}
 
-    # Pull in dependencies from the real catalog; report any that do not exist.
-    extra: list[Item] = []
-    for item in list(chosen):
-        for dep_id in item.app.dependencies:
+    # Resolve the complete dependency closure, not only one level.
+    items_by_id = {item.app.id: item for item in chosen}
+    extra_order: list[str] = []
+    required_by: dict[str, list[str]] = {}
+    unresolved: dict[str, list[str]] = {}
+    expanded: set[str] = set()
+    visiting: list[str] = []
+
+    def expand(parent: AppManifest) -> None:
+        if parent.id in expanded or parent.id in visiting:
+            return
+        visiting.append(parent.id)
+        for dep_id in parent.dependencies:
             dep = by_id.get(dep_id)
             if dep is None:
-                package.unresolved_dependencies.setdefault(item.app.id, []).append(dep_id)
-            elif dep_id not in chosen_ids:
-                chosen_ids.add(dep_id)
-                extra.append(Item(dep, 0, (f"Required by {item.app.name}",),
-                                  required_by=(item.app.id,),
-                                  actionable=dep.availability is not Availability.LISTED_ONLY))
-    package.items = chosen + extra
+                unresolved.setdefault(parent.id, []).append(dep_id)
+                continue
+            if dep.min_eco_api > ECO_API_VERSION:
+                package.skipped_incompatible.append(dep.id)
+                unresolved.setdefault(parent.id, []).append(dep.id)
+                continue
+            if dep_id in visiting:
+                unresolved.setdefault(parent.id, []).append(dep_id)
+                continue
+
+            parents = required_by.setdefault(dep_id, [])
+            if parent.id not in parents:
+                parents.append(parent.id)
+            if dep_id not in items_by_id:
+                items_by_id[dep_id] = Item(
+                    dep, 0, (f"Required by {parent.name}",),
+                    actionable=dep.availability is not Availability.LISTED_ONLY)
+                extra_order.append(dep_id)
+            expand(dep)
+        visiting.pop()
+        expanded.add(parent.id)
+
+    for item in chosen:
+        expand(item.app)
+
+    package.items = [
+        Item(item.app, item.score, item.reasons,
+             tuple(required_by.get(item.app.id, item.required_by)), item.actionable)
+        for item in chosen
+    ] + [
+        Item(items_by_id[app_id].app, items_by_id[app_id].score, items_by_id[app_id].reasons,
+             tuple(required_by.get(app_id, ())), items_by_id[app_id].actionable)
+        for app_id in extra_order
+    ]
+    package.unresolved_dependencies = {
+        app_id: sorted(set(deps)) for app_id, deps in unresolved.items()
+    }
+    package.skipped_incompatible = sorted(set(package.skipped_incompatible))
     return package
