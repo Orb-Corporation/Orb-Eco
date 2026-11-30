@@ -101,6 +101,11 @@ def launch(db: Session, user_id: int, app: AppRow) -> dict:
         except Exception as exc:
             log.exception("Integration launch failed for app %s", app.id)
             raise LifecycleError(502, f"{app.name} could not be launched. Check the integration service logs.") from exc
+        if (not isinstance(route, str) or not route.startswith("/")
+                or route.startswith("//") or "\\" in route
+                or any(ord(char) < 32 for char in route)):
+            log.error("Integration adapter returned an invalid internal route for app %s", app.id)
+            raise LifecycleError(502, f"{app.name} returned an invalid launch route.")
         result = {"mode": "integrated", "route": route}
     record.last_opened_at = datetime.now(timezone.utc)
     return result
