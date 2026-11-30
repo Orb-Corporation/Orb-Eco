@@ -151,15 +151,17 @@ def review_submission(submission_id: int, body: s.SubmissionReviewIn, admin: Use
     sub = db.scalar(select(Submission).where(Submission.id == submission_id).with_for_update())
     if sub is None or sub.status != "pending":
         raise HTTPException(404, "No pending submission with that id.")
-    try:
-        manifest = AppManifest.from_dict(sub.manifest)
-    except ManifestError as exc:
-        raise HTTPException(422, f"Submission manifest is no longer valid: {exc}")
+    app_id = sub.manifest.get("id", "") if isinstance(sub.manifest, dict) else ""
     if body.decision == "approve":
+        try:
+            manifest = AppManifest.from_dict(sub.manifest)
+        except ManifestError as exc:
+            raise HTTPException(422, f"Submission manifest is no longer valid: {exc}")
         if db.get(AppRow, manifest.id):
             raise HTTPException(409, "An application with that id already exists.")
         upsert_manifest(db, manifest, published=True)   # verified stays False until a security review
+        app_id = manifest.id
     sub.status = "approved" if body.decision == "approve" else "rejected"
     sub.note, sub.reviewed_by = body.note, admin.id
     db.commit()
-    return s.SubmissionOut(id=sub.id, app_id=manifest.id, status=sub.status, note=sub.note, created_at=sub.created_at)
+    return s.SubmissionOut(id=sub.id, app_id=app_id, status=sub.status, note=sub.note, created_at=sub.created_at)
