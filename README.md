@@ -101,7 +101,7 @@ its dependencies are available.
   production user data: ephemeral filesystems can be reset during deploys or restarts.
 
 Production startup refuses SQLite and requires PostgreSQL, HTTPS base URLs and Secure cookies.
-SMTP is optional in development but required in production for email verification and password recovery; without it, verification and recovery links cannot be delivered and the app logs a warning. In Docker Compose,
+SMTP is optional in development but required in production for email verification and password recovery. Configure `ECO_SMTP_USE_SSL=true` for implicit TLS (commonly port 465), or leave it false for STARTTLS (commonly port 587). The app validates that SMTP credentials are supplied as a pair. In Docker Compose,
 the SMTP host, port, username, password and sender are passed through from the environment.
 
 ## Current engineering boundaries
