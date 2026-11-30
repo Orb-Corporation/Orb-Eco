@@ -165,3 +165,25 @@ class AppManifest:
             repository_url=urls["repository_url"], website_url=urls["website_url"],
             launch_url=urls["launch_url"], verified=verified,
         )
+
+    def to_dict(self) -> dict:
+        """Return only canonical, validated manifest fields."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "version": self.version,
+            "source": self.source.value,
+            "availability": self.availability.value,
+            "summary": self.summary,
+            "publisher": self.publisher,
+            "categories": list(self.categories),
+            "audiences": list(self.audiences),
+            "capabilities": list(self.capabilities),
+            "permissions": list(self.permissions),
+            "dependencies": list(self.dependencies),
+            "min_eco_api": self.min_eco_api,
+            "repository_url": self.repository_url,
+            "website_url": self.website_url,
+            "launch_url": self.launch_url,
+            "verified": self.verified,
+        }
