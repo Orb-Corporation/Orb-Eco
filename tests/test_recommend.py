@@ -65,6 +65,30 @@ class RecommendTests(unittest.TestCase):
         self.assertEqual(pkg.unresolved_dependencies, {"xx": ["ghost"]})
         self.assertEqual(self.ids(pkg), ["xx"])
 
+    def test_transitive_dependencies_are_included(self):
+        cat = [
+            app(id="root", name="Root", audiences=["education"], dependencies=["middle"]),
+            app(id="middle", name="Middle", dependencies=["base"]),
+            app(id="base", name="Base"),
+        ]
+        pkg = recommend(cat, "education")
+        self.assertEqual(self.ids(pkg), ["root", "middle", "base"])
+        self.assertEqual(pkg.items[1].required_by, ("root",))
+        self.assertEqual(pkg.items[2].required_by, ("middle",))
+
+    def test_dependency_cycle_is_reported_without_recursing_forever(self):
+        cat = [
+            app(id="root", name="Root", audiences=["education"], dependencies=["dep"]),
+            app(id="dep", name="Dependency", dependencies=["root"]),
+        ]
+        pkg = recommend(cat, "education")
+        self.assertEqual(self.ids(pkg), ["root", "dep"])
+        self.assertEqual(pkg.unresolved_dependencies, {"dep": ["root"]})
+
+    def test_invalid_limit_is_rejected(self):
+        with self.assertRaises(ValueError):
+            recommend(self.catalog, "education", limit=0)
+
     def test_deterministic(self):
         a = recommend(self.catalog, "education", ("documents",))
         b = recommend(list(reversed(self.catalog)), "education", ("documents",))
