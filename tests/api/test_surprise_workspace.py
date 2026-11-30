@@ -200,9 +200,16 @@ def test_duplicate_pending_app_ids_cannot_publish_twice(client, user):
 
 def test_invalid_adapter_health_payload_is_reported_as_unhealthy(client, user):
     from eco.integrations import registry
-    from tests.api.test_store_and_apps import _integrated_app
+    from eco.core.manifest import AppManifest
+    from eco.db import get_sessionmaker
+    from eco.services.catalog import upsert_manifest
 
-    _integrated_app(client)
+    manifest = AppManifest.from_dict(dict(
+        id="demo-app", name="Demo", version="1.0", source="orb_official",
+        availability="integrated", summary="s", publisher="Orb"))
+    with get_sessionmaker()() as db:
+        upsert_manifest(db, manifest)
+        db.commit()
 
     class InvalidHealthAdapter:
         app_id = "demo-app"
