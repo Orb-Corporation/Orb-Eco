@@ -20,6 +20,72 @@ from eco.services.catalog_files import load_manifests
 
 log = logging.getLogger("eco")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+MAX_SUBMISSION_BODY_BYTES = 64 * 1024
+
+
+class SubmissionBodyLimitMiddleware:
+    """Reject oversized submission bodies before JSON parsing, including chunked requests."""
+
+    def __init__(self, app, max_bytes: int = MAX_SUBMISSION_BODY_BYTES):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("path") != "/api/submissions":
+            await self.app(scope, receive, send)
+            return
+
+        headers = dict(scope.get("headers", []))
+        raw_length = headers.get(b"content-length")
+        if raw_length:
+            try:
+                if int(raw_length) > self.max_bytes:
+                    await self._reject(send)
+                    return
+            except ValueError:
+                await self._reject(send)
+                return
+
+        received = 0
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    raise ValueError("submission request body exceeds the configured size limit")
+            return message
+
+        response_started = False
+
+        async def tracked_send(message):
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracked_send)
+        except ValueError as exc:
+            if str(exc) != "submission request body exceeds the configured size limit" or response_started:
+                raise
+            await self._reject(send)
+
+    async def _reject(self, send):
+        body = b'{"detail":"Application manifests must be 64 KiB or smaller."}'
+        await send({
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode("ascii")),
+                (b"cache-control", b"no-store"),
+            ],
+        })
+        await send({"type": "http.response.body", "body": body})
+
+
 def validate_production_settings(settings) -> None:
     if not settings.is_production:
         return
@@ -59,6 +125,8 @@ def create_app() -> FastAPI:
                     "HttpOnly session cookie and must send the header `X-Eco-Client`; other clients "
                     "use `Authorization: Bearer <token>` from /api/auth/login.",
         docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+
+    app.add_middleware(SubmissionBodyLimitMiddleware)
 
     @app.middleware("http")
     async def security(request: Request, call_next):
