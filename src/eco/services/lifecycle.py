@@ -9,6 +9,7 @@ Honesty rules enforced here:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import logging
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -17,6 +18,9 @@ from eco.core.manifest import Availability
 from eco.integrations import registry
 from eco.models import AppGrant, AppRow, UserApp
 from eco.recommend.engine import ECO_API_VERSION
+
+
+log = logging.getLogger("eco.lifecycle")
 
 
 class LifecycleError(Exception):
@@ -47,8 +51,9 @@ def install(db: Session, user_id: int, app: AppRow) -> tuple[UserApp, bool]:
             raise LifecycleError(409, f"No integration adapter is registered for {app.name}.")
         try:
             adapter.on_install(user_id)
-        except Exception as exc:  # adapter failure must not leave a half-installed app
-            raise LifecycleError(502, f"{app.name} could not be installed: {exc}") from exc
+        except Exception as exc:
+            log.exception("Integration install failed for app %s", app.id)
+            raise LifecycleError(502, f"{app.name} could not be installed. Check the integration service logs.") from exc
 
     position = (db.scalar(select(func.max(UserApp.position)).where(UserApp.user_id == user_id)) or 0) + 1
     record = UserApp(user_id=user_id, app_id=app.id, state="enabled" if integrated else "linked",
@@ -70,7 +75,11 @@ def uninstall(db: Session, user_id: int, app: AppRow) -> None:
     if record.state == "enabled":
         adapter = registry.get(app.id)
         if adapter is not None:
-            adapter.on_uninstall(user_id)
+            try:
+                adapter.on_uninstall(user_id)
+            except Exception as exc:
+                log.exception("Integration uninstall failed for app %s", app.id)
+                raise LifecycleError(502, f"{app.name} could not be removed by its integration. Check service logs.") from exc
     db.execute(delete(AppGrant).where(AppGrant.user_id == user_id, AppGrant.app_id == app.id))
     db.delete(record)
 
@@ -96,5 +105,16 @@ def apply_update(db: Session, user_id: int, app: AppRow) -> UserApp:
     record = db.get(UserApp, (user_id, app.id))
     if record is None or record.state != "enabled":
         raise LifecycleError(409, "Only integrated applications in your workspace can be updated.")
+    if record.installed_version == app.version:
+        return record
+    adapter = registry.get(app.id)
+    updater = getattr(adapter, "on_update", None) if adapter is not None else None
+    if not callable(updater):
+        raise LifecycleError(501, f"{app.name} has no update handler. Its version was not changed.")
+    try:
+        updater(user_id, record.installed_version, app.version)
+    except Exception as exc:
+        log.exception("Integration update failed for app %s", app.id)
+        raise LifecycleError(502, f"{app.name} could not be updated. Check the integration service logs.") from exc
     record.installed_version = app.version
     return record
