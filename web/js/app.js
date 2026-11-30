@@ -4,15 +4,15 @@ import { state, applyTheme } from "./state.js";
 import { login, register, recover, reset } from "./views/auth.js";
 import { home } from "./views/home.js";
 import { storeList, storeDetail } from "./views/store.js";
-import { workspace, applications, settings } from "./views/workspace.js";
+import { workspace, applications, settings, adminReview } from "./views/workspace.js";
 import { surprise } from "./views/surprise.js";
 
 const NAV = [["", "Home"], ["store", "Store"], ["workspace", "Workspace"], ["applications", "Apps"], ["settings", "Settings"]];
-const PRIVATE = new Set(["workspace", "applications", "settings"]);
+const PRIVATE = new Set(["workspace", "applications", "settings", "admin"]);
 
 const routes = [
   [/^$/, home], [/^store$/, storeList], [/^store\/app\/([a-z0-9-]+)$/, storeDetail],
-  [/^workspace$/, workspace], [/^applications$/, applications], [/^settings$/, settings],
+  [/^workspace$/, workspace], [/^applications$/, applications], [/^settings$/, settings], [/^admin$/, adminReview],
   [/^surprise$/, surprise], [/^login$/, login], [/^register$/, register],
   [/^recover$/, recover], [/^reset$/, reset],
 ];
@@ -27,8 +27,9 @@ const navigate = (path) => { location.hash = `#/${path}`; };
 
 function shell(content, path) {
   const top = path.split("/")[0];
+  const navItems = [...NAV, ...(state.user?.is_admin ? [["admin", "Review"]] : [])];
   const nav = h("nav", { class: "nav", "aria-label": "Primary" },
-    ...NAV.map(([p, text]) => h("a", { href: `#/${p}`, "aria-current": p === top ? "page" : null }, text)));
+    ...navItems.map(([p, text]) => h("a", { href: `#/${p}`, "aria-current": p === top ? "page" : null }, text)));
   const account = state.user
     ? h("button", { class: "btn small", onclick: async () => {
         try { await fetch("/api/auth/logout", { method: "POST", headers: { "X-Eco-Client": "web" } }); } finally { state.user = null; navigate(""); }
@@ -51,6 +52,7 @@ async function render() {
   const { path, query } = parseHash();
   const root = document.getElementById("app");
   if (PRIVATE.has(path) && !state.user) { navigate("login"); return; }
+  if (path === "admin" && !state.user?.is_admin) { navigate(""); return; }
   const match = routes.map(([re, view]) => [re.exec(path), view]).find(([m]) => m);
   let content;
   try {
@@ -66,6 +68,7 @@ async function render() {
     path === "workspace" ? "Workspace · Orb Eco" :
     path === "applications" ? "Applications · Orb Eco" :
     path === "settings" ? "Settings · Orb Eco" :
+    path === "admin" ? "Submission review · Orb Eco" :
     path === "login" ? "Sign in · Orb Eco" :
     path === "register" ? "Create an Eco ID · Orb Eco" : "Orb Eco — One ecosystem";
   document.getElementById("main").focus({ preventScroll: true });
