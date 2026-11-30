@@ -5,8 +5,8 @@ one workspace, and a recommendation flow (Surprise Me).
 
 **Stack:** Python FastAPI, SQLAlchemy 2 + Alembic, PostgreSQL in production, SQLite for local
 development and tests. Modular monolith. API-first: the web client in `web/` is a plain
-ES-module app (no build step) that only talks to the documented `/api`, so desktop and mobile
-clients can use the same endpoints (`Authorization: Bearer <token>` from `/api/auth/login`).
+ES-module app (no build step) using HttpOnly cookie sessions; desktop and mobile clients use
+the same documented `/api` endpoints with `Authorization: Bearer <token>` from `/api/auth/login`.
 
 ## Status: read this first
 
@@ -64,11 +64,11 @@ web/                   responsive web client
 ## Security notes
 
 - scrypt password hashes; only SHA-256 digests of session and recovery tokens are stored.
-- HttpOnly, SameSite=Strict session cookie; state-changing requests need `X-Eco-Client` (or a Bearer token).
+- HttpOnly, SameSite=Strict session cookie; the browser receives no raw bearer token. State-changing requests need `X-Eco-Client` for cookie sessions or a Bearer token for non-browser clients.
 - Login, registration, recovery and recovery-confirm attempts are rate limited in memory per process. Add a shared proxy/Redis limiter for multi-worker or horizontally scaled deployments.
 - Recovery always answers 202, tokens expire in 30 minutes, and links use the URL fragment.
 - Eco stores explicit per-app scope choices and validates them against each manifest. Runtime enforcement, delegated tokens and cross-app authorization are not implemented yet; do not use stored grants as a security boundary.
-- Community submissions are validated, forced to `verified=false`, and published only after an admin reviews the full manifest in the Review screen.
+- Community submissions are limited to 64 KiB and five pending submissions per user, validated against the full dependency graph, forced to `verified=false`, and published only after an admin reviews the full manifest in the Review screen.
 - CSP restricts scripts and styles to the same origin (the Swagger page at `/api/docs` is exempt because it loads from a CDN).
 
 ## Not built yet
